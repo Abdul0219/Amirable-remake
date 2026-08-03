@@ -183,6 +183,21 @@ html[data-theme="crimson"] {
   }
 }
 
+@supports not (color: oklch(0 0 0)) {
+  .bg-gradient-to-r {
+    --tw-gradient-position: to right;
+  }
+  .bg-gradient-to-br {
+    --tw-gradient-position: to bottom right;
+  }
+  .bg-gradient-to-bl {
+    --tw-gradient-position: to bottom left;
+  }
+  .bg-gradient-to-t {
+    --tw-gradient-position: to top;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
