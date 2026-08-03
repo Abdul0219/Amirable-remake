@@ -1,0 +1,939 @@
+import React, { useEffect } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { useDataStore } from './store/dataStore';
+import { useAuthStore } from './store/authStore';
+import { useUIStore } from './store/uiStore';
+import {
+  Room, RoomCategory, Guest, Folio, FolioCharge, Payment,
+  MenuItem, Reservation, User, Company, SystemSettings, PayrollRecord
+} from './types';
+import {
+  saveJSON, saveRolePermissions, loadAllFromBackend, isTauri,
+  loadJSON, todayStr, formatCurrency
+} from './lib/storage';
+
+import { Header } from './components/Header';
+import { WhitneyBoard } from './components/WhitneyBoard';
+import { GuestProfileModal } from './components/GuestProfileModal';
+import { AccountStatusModal } from './components/AccountStatusModal';
+import { CheckoutPage } from './components/CheckoutPage';
+import { GuestList } from './components/GuestList';
+import { GuestChecks } from './components/GuestChecks';
+import { CompanyPayments } from './components/CompanyPayments';
+import { RoomTransferPage } from './components/RoomTransferPage';
+import { Reports } from './components/Reports';
+import { RoomData } from './components/RoomData';
+import { Reservations } from './components/Reservations';
+import { NightAudit } from './components/NightAudit';
+import { GeneralLedger } from './components/GeneralLedger';
+import { POS } from './components/POS';
+import { Inventory } from './components/Inventory';
+import { Payroll } from './components/Payroll';
+import { Utilities } from './components/Utilities';
+import { DirtyRoomModal } from './components/DirtyRoomModal';
+import { UnavailableRoomModal } from './components/UnavailableRoomModal';
+import { SchemaView } from './components/SchemaView';
+import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
+import { LoginModal } from './components/LoginModal';
+import { DialogHost } from './components/DialogHost';
+import { requestConfirm, requestPrompt } from './lib/dialogs';
+
+const persistKeys: [string, () => any][] = [
+  ['settings', () => useDataStore.getState().settings],
+  ['categories', () => useDataStore.getState().categories],
+  ['rooms', () => useDataStore.getState().rooms],
+  ['guests', () => useDataStore.getState().guests],
+  ['folios', () => useDataStore.getState().folios],
+  ['folioCharges', () => useDataStore.getState().charges],
+  ['paymentsLog', () => useDataStore.getState().payments],
+  ['companies', () => useDataStore.getState().companies],
+  ['chartAccounts', () => useDataStore.getState().accounts],
+  ['reservations', () => useDataStore.getState().reservations],
+  ['menuItems', () => useDataStore.getState().menuItems],
+  ['stockItems', () => useDataStore.getState().stockItems],
+  ['stockMovements', () => useDataStore.getState().movements],
+  ['employees', () => useDataStore.getState().employees],
+  ['payrollRecords', () => useDataStore.getState().payrollRecords],
+  ['users', () => useDataStore.getState().users],
+  ['journalEntries', () => useDataStore.getState().transactions],
+];
+
+function persistAll() {
+  for (const [key, getter] of persistKeys) {
+    saveJSON(key, getter());
+  }
+  saveRolePermissions(useDataStore.getState().rolePermissions);
+}
+
+const authKeys: [string, () => any][] = [
+  ['currentUser', () => useAuthStore.getState().currentUser],
+  ['isAuthenticated', () => useAuthStore.getState().isAuthenticated],
+];
+
+function persistAuth() {
+  for (const [key, getter] of authKeys) {
+    saveJSON(key, getter());
+  }
+}
+
+export default function App() {
+  const isFirstRun = useAuthStore(s => s.isFirstRun);
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  const currentUser = useAuthStore(s => s.currentUser);
+  const showChangePassPrompt = useAuthStore(s => s.showChangePassPrompt);
+  const currentPage = useUIStore(s => s.currentPage);
+  const activeModal = useUIStore(s => s.activeModal);
+  const selectedRoom = useUIStore(s => s.selectedRoom);
+  const isNewCheckIn = useUIStore(s => s.isNewCheckIn);
+  const toastMsg = useUIStore(s => s.toastMsg);
+  const clearToast = useUIStore(s => s.clearToast);
+  const theme = useUIStore(s => s.theme);
+
+  const rooms = useDataStore(s => s.rooms);
+  const folios = useDataStore(s => s.folios);
+  const guests = useDataStore(s => s.guests);
+  const charges = useDataStore(s => s.charges);
+  const payments = useDataStore(s => s.payments);
+  const categories = useDataStore(s => s.categories);
+  const settings = useDataStore(s => s.settings);
+  const users = useDataStore(s => s.users);
+  const rolePermissions = useDataStore(s => s.rolePermissions);
+  const companies = useDataStore(s => s.companies);
+  const accounts = useDataStore(s => s.accounts);
+  const reservations = useDataStore(s => s.reservations);
+  const menuItems = useDataStore(s => s.menuItems);
+  const stockItems = useDataStore(s => s.stockItems);
+  const movements = useDataStore(s => s.movements);
+  const employees = useDataStore(s => s.employees);
+  const transactions = useDataStore(s => s.transactions);
+
+  const showToast = useUIStore(s => s.showToast);
+  const setCurrentPage = useUIStore(s => s.setCurrentPage);
+  const setSelectedRoom = useUIStore(s => s.setSelectedRoom);
+  const setActiveModal = useUIStore(s => s.setActiveModal);
+  const setIsNewCheckIn = useUIStore(s => s.setIsNewCheckIn);
+  const closeModal = useUIStore(s => s.closeModal);
+
+  const login = useAuthStore(s => s.login);
+  const logout = useAuthStore(s => s.logout);
+  const setIsAuthenticated = useAuthStore(s => s.setIsAuthenticated);
+  const setCurrentUser = useAuthStore(s => s.setCurrentUser);
+  const setShowChangePassPrompt = useAuthStore(s => s.setShowChangePassPrompt);
+  const setIsFirstRun = useAuthStore(s => s.setIsFirstRun);
+  const updateCurrentUser = useAuthStore(s => s.updateCurrentUser);
+
+  const ds = useDataStore.getState;
+
+  // Persistence: store -> localStorage + Tauri
+  useEffect(() => {
+    let prevData = JSON.stringify(ds());
+    const unsub = useDataStore.subscribe(() => {
+      const curr = JSON.stringify(ds());
+      if (curr === prevData) return;
+      prevData = curr;
+      persistAll();
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    let prevAuth = JSON.stringify({ cu: useAuthStore.getState().currentUser, ia: useAuthStore.getState().isAuthenticated });
+    const unsub = useAuthStore.subscribe(() => {
+      const curr = JSON.stringify({ cu: useAuthStore.getState().currentUser, ia: useAuthStore.getState().isAuthenticated });
+      if (curr === prevAuth) return;
+      prevAuth = curr;
+      persistAuth();
+    });
+    return unsub;
+  }, []);
+
+  // Apply theme on <html> so all scoped CSS variables take effect
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  // Tauri: initial load from SQLite on mount
+  useEffect(() => {
+    if (!isTauri()) return;
+    loadAllFromBackend().then((data) => {      if (!data) return;
+      const dataStore = useDataStore.getState();
+      if (data.rooms) dataStore.setRooms(data.rooms as Room[]);
+      if (data.guests) dataStore.setGuests(data.guests as Guest[]);
+      if (data.folios) dataStore.setFolios(data.folios as Folio[]);
+      if (data.folioCharges) dataStore.setCharges(data.folioCharges as FolioCharge[]);
+      if (data.paymentsLog) dataStore.setPayments(data.paymentsLog as Payment[]);
+      if (data.companies) dataStore.setCompanies(data.companies as Company[]);
+      if (data.chartAccounts) dataStore.setAccounts(data.chartAccounts as any[]);
+      if (data.reservations) dataStore.setReservations(data.reservations as Reservation[]);
+      if (data.menuItems) dataStore.setMenuItems(data.menuItems as MenuItem[]);
+      if (data.stockItems) dataStore.setStockItems(data.stockItems as any[]);
+      if (data.stockMovements) dataStore.setMovements(data.stockMovements as any[]);
+      if (data.employees) dataStore.setEmployees(data.employees as any[]);
+      if (data.users) dataStore.setUsers(data.users as any[]);
+      if (data.settings) dataStore.setSettings(data.settings as SystemSettings);
+      if (data.journalEntries) dataStore.setTransactions(data.journalEntries as any[]);
+      const authStore = useAuthStore.getState();
+      if (data.firstRunCompleted !== undefined) authStore.setIsFirstRun(!data.firstRunCompleted);
+      if (data.isAuthenticated !== undefined) authStore.setIsAuthenticated(data.isAuthenticated as boolean);
+      if (data.currentUser) authStore.setCurrentUser(data.currentUser as any);
+    });
+  }, []);
+
+  const hasPermission = (perm: string): boolean => {
+    if (!currentUser) return false;
+    if (currentUser.role === 'Admin') return true;
+    const perms = rolePermissions[currentUser.role];
+    return perms ? perms.includes(perm) : false;
+  };
+
+  const handleCompleteFirstTimeSetup = (payload: { adminUser: User; settings: SystemSettings; seedSampleData: boolean }) => {
+    const d = useDataStore.getState();
+    const a = useAuthStore.getState();
+    a.setIsFirstRun(false);
+    a.setCurrentUser(payload.adminUser);
+    a.setIsAuthenticated(true);
+    d.setSettings(payload.settings);
+    d.setUsers([payload.adminUser]);
+    saveJSON('firstRunCompleted', true);
+
+    if (payload.seedSampleData) {
+      const defaultCats: RoomCategory[] = [
+        { id: 1, name: 'Block Annex', base_rate: 40000 },
+        { id: 2, name: 'Main', base_rate: 30000 },
+        { id: 3, name: 'Standard', base_rate: 20000 },
+        { id: 4, name: 'Bronx', base_rate: 25000 }
+      ];
+      d.setCategories(defaultCats);
+      saveJSON('categories', defaultCats);
+
+      d.setRooms([
+        { id: 1, room_number: '101', category_id: 1, status: 'VACANT_CLEAN', rate: 100000 },
+        { id: 2, room_number: '102', category_id: 1, status: 'VACANT_DIRTY', rate: 40000 },
+        { id: 3, room_number: '103', category_id: 1, status: 'VACANT_CLEAN', rate: 35000 },
+        { id: 4, room_number: '104', category_id: 1, status: 'VACANT_DIRTY', rate: 20000 },
+        { id: 5, room_number: '105', category_id: 1, status: 'VACANT_CLEAN', rate: 25000 },
+        { id: 6, room_number: '201', category_id: 2, status: 'VACANT_CLEAN', rate: 100000 }
+      ]);
+
+      d.setMenuItems([
+        { id: 1, category: 'Food', name: 'Jollof Rice & Chicken', price: 3500 },
+        { id: 2, category: 'Food', name: 'Fried Rice & Beef', price: 3000 },
+        { id: 3, category: 'Drinks', name: 'Bottled Water', price: 300 },
+        { id: 4, category: 'Drinks', name: 'Malt Drink', price: 500 }
+      ]);
+    } else {
+      d.setRooms([]);
+      d.setGuests([]);
+      d.setFolios([]);
+      d.setCharges([]);
+      d.setPayments([]);
+    }
+
+    showToast('System initial setup complete! Please log in.', 'success');
+  };
+
+  const handleLoginSuccess = (user: User) => {
+    login(user);
+    if (user.mustChangePassword) {
+      setShowChangePassPrompt(true);
+    }
+  };
+
+  const handleLogout = async () => {
+    const confirmed = await requestConfirm(
+      'Sign out of Amirable HM?',
+      'Your locally stored hotel data will remain on this computer. You can sign back in at any time.',
+      { confirmLabel: 'Sign out', tone: 'danger' }
+    );
+    if (!confirmed) return;
+    logout();
+    setCurrentPage('whitney-board');
+  };
+
+  const handleChangePasswordSubmit = (userId: number, newPass: string) => {
+    const d = useDataStore.getState();
+    const updated = d.users.map(u => u.id === userId ? { ...u, password: newPass, mustChangePassword: false } : u);
+    d.setUsers(updated);
+    setShowChangePassPrompt(false);
+    updateCurrentUser({ password: newPass, mustChangePassword: false });
+    showToast('Password updated successfully!', 'success');
+  };
+
+  const handleRoomClick = (room: Room) => {
+    setSelectedRoom(room);
+    if (room.status === 'OCCUPIED') {
+      setIsNewCheckIn(false);
+      setActiveModal('guest-profile');
+    } else if (room.status === 'VACANT_CLEAN') {
+      setIsNewCheckIn(true);
+      setActiveModal('guest-profile');
+    } else if (room.status === 'VACANT_DIRTY') {
+      setActiveModal('dirty-room-modal');
+    } else if (room.status === 'UNAVAILABLE') {
+      setActiveModal('unavailable-room-modal');
+    }
+  };
+
+  const handleCheckInSubmit = (payload: any) => {
+    if (!selectedRoom) return;
+    const d = useDataStore.getState();
+    let guestId = payload.existingGuestId;
+
+    if (guestId) {
+      d.updateGuest(guestId, payload.guestData);
+    } else {
+      const newGuest: Guest = {
+        id: Date.now(),
+        guest_id: String(Math.floor(1000 + Math.random() * 9000)),
+        ...payload.guestData,
+        created_at: new Date().toISOString()
+      };
+      guestId = newGuest.id;
+      d.addGuest(newGuest);
+    }
+
+    const baseCharge = selectedRoom.rate * payload.folioData.nights;
+    const isCompFolio = !!payload.folioData.isComp;
+    const discAmount = isCompFolio ? baseCharge : (payload.folioData.discountAmount || 0);
+    const discPct = isCompFolio ? 100 : (baseCharge > 0 ? Math.round(discAmount / baseCharge * 100) : 0);
+    const newFolio: Folio = {
+      id: Date.now(),
+      folio_number: String(Math.floor(5000 + Math.random() * 5000)),
+      guest_id: guestId,
+      room_id: selectedRoom.id,
+      arrival_date: payload.folioData.arrivalDate,
+      departure_date: payload.folioData.departureDate,
+      nights: payload.folioData.nights,
+      rate_per_night: selectedRoom.rate,
+      discount_pct: discPct,
+      discount_amount: discAmount,
+      bill_to: payload.folioData.billTo,
+      notification: payload.folioData.notification,
+      bill_comment: payload.folioData.billComment,
+      balance: payload.folioData.payableVal + (payload.folioData.cityLedgerBalance || 0),
+      status: 'ACTIVE',
+      created_at: new Date().toISOString()
+    };
+
+    if (payload.folioData.cityLedgerBalance > 0) {
+      d.addCharge({
+        id: Date.now() + 1,
+        folio_id: newFolio.id,
+        description: 'Transferred City Ledger Debt',
+        amount: payload.folioData.cityLedgerBalance,
+        charge_type: 'OTHER',
+        posted_at: todayStr()
+      });
+    }
+
+    d.addFolio(newFolio);
+    d.updateRoom(selectedRoom.id, { status: 'OCCUPIED' });
+    closeModal();
+    showToast(`Check-in completed for ${payload.guestData.firstname} ${payload.guestData.surname}`, 'success');
+  };
+
+  const handleSettleCheckout = (payload: any) => {
+    const { roomId, folioId, collectingAmt, paymentMethod, currency, confirmedBy, notes, newRoomId } = payload;
+    const d = useDataStore.getState();
+    const folio = d.folios.find(f => f.id === folioId);
+    if (!folio) return;
+
+    if (collectingAmt > 0) {
+      d.addPayment({
+        id: Date.now(),
+        folio_id: folio.id,
+        amount: collectingAmt,
+        payment_method: paymentMethod,
+        payment_type: 'ADD PAYMENT',
+        currency,
+        confirmed_by: confirmedBy,
+        details: notes || 'Checkout Settlement',
+        doc_date: todayStr(),
+        posted_at: todayStr()
+      });
+    }
+
+    d.updateFolio(folioId, { status: 'CHECKED_OUT', balance: Math.max(0, folio.balance - collectingAmt) });
+
+    if (newRoomId) {
+      d.updateRoom(roomId, { status: 'VACANT_DIRTY' });
+      d.updateRoom(newRoomId, { status: 'OCCUPIED' });
+    } else {
+      d.updateRoom(roomId, { status: 'VACANT_DIRTY' });
+    }
+
+    setCurrentPage('whitney-board');
+    showToast('Check-out completed and room marked Vacant Dirty.', 'success');
+  };
+
+  const handleSettleWithoutCheckout = (payload: any) => {
+    const { roomId, folioId, collectingAmt, paymentMethod, currency, confirmedBy, notes } = payload;
+    const d = useDataStore.getState();
+    const folio = d.folios.find(f => f.id === folioId);
+    if (!folio) return;
+
+    if (collectingAmt <= 0) {
+      showToast('Payment amount must be greater than zero.', 'error');
+      return;
+    }
+
+    d.addPayment({
+      id: Date.now(),
+      folio_id: folio.id,
+      amount: collectingAmt,
+      payment_method: paymentMethod || 'Cash',
+      payment_type: 'SETTLE BILL (NO CHECKOUT)',
+      currency: currency || 'NAIRA',
+      confirmed_by: confirmedBy || currentUser?.fullname || 'FrontDesk',
+      details: notes || 'Mid-stay bill settlement',
+      doc_date: todayStr(),
+      posted_at: todayStr()
+    });
+
+    d.updateFolio(folioId, { balance: Math.max(0, (folio.balance || 0) - collectingAmt) });
+
+    const targetRoom = d.rooms.find(r => r.id === roomId);
+    showToast(
+      `Bill settlement of ${formatCurrency(collectingAmt)} recorded for Room ${targetRoom?.room_number || ''}. Guest remains checked-in.`,
+      'success'
+    );
+  };
+
+  const handleRunNightAudit = async (auditDate: string) => {
+    const confirmed = await requestConfirm(
+      `Run Night Audit for ${auditDate}?`,
+      'Daily room charges will be posted to all occupied folios. This action can be reviewed from the General Ledger.',
+      { confirmLabel: 'Run audit', tone: 'danger' }
+    );
+    if (!confirmed) return;
+    const d = useDataStore.getState();
+    let count = 0;
+    let totalPosted = 0;
+    let skipped = 0;
+    const newCharges: FolioCharge[] = [];
+
+    d.rooms.forEach(r => {
+      if (r.status === 'OCCUPIED') {
+        const folio = d.folios.find(f => f.room_id === r.id && f.status === 'ACTIVE');
+        if (folio) {
+          const alreadyPosted = d.charges.some(
+            c => c.folio_id === folio.id && c.description === `Room charge - ${auditDate}`
+          );
+          if (alreadyPosted) {
+            skipped++;
+            return;
+          }
+          count++;
+          totalPosted += r.rate;
+          newCharges.push({
+            id: Date.now() + Math.random(),
+            folio_id: folio.id,
+            description: `Room charge - ${auditDate}`,
+            amount: r.rate,
+            charge_type: 'ROOM',
+            posted_at: auditDate
+          });
+        }
+      }
+    });
+
+    newCharges.forEach(c => d.addCharge(c));
+    newCharges.forEach(c => {
+      const folio = d.folios.find(f => f.id === c.folio_id);
+      if (folio) {
+        d.updateFolio(folio.id, { balance: (folio.balance || 0) + c.amount });
+      }
+    });
+
+    if (count === 0 && skipped === 0) {
+      showToast('Night Audit: No occupied rooms with active folios found.', 'info');
+      return;
+    }
+    showToast(
+      `Night Audit Complete: Posted ${formatCurrency(totalPosted)} across ${count} rooms${skipped > 0 ? ` (${skipped} already posted for this date)` : ''}.`,
+      'success'
+    );
+  };
+
+  if (isFirstRun) {
+    return <FirstTimeSetupWizard onCompleteSetup={handleCompleteFirstTimeSetup} />;
+  }
+
+  if (!isAuthenticated) {
+    return <LoginModal />;
+  }
+
+  return (
+    <div className="h-dvh min-h-screen bg-[color:var(--app-bg)] text-slate-800 flex flex-col font-sans">
+      {toastMsg && (
+          <div
+            role="status"
+            aria-live={toastMsg.type === 'error' || toastMsg.type === 'warning' ? 'assertive' : 'polite'}
+            aria-atomic="true"
+            className={`fixed right-4 top-4 z-[2000] flex max-w-[min(420px,calc(100vw-2rem))] items-start gap-3 rounded-md border px-4 py-3 text-sm font-semibold text-white shadow-xl ${
+              toastMsg.type === 'success'
+                ? 'border-emerald-500/40 bg-emerald-800'
+                : toastMsg.type === 'error'
+                  ? 'border-rose-500/40 bg-rose-800'
+                  : toastMsg.type === 'warning'
+                    ? 'border-amber-500/40 bg-amber-800'
+                    : 'border-blue-500/40 bg-blue-800'
+            }`}
+          >
+            <span className="min-w-0 flex-1 leading-5">{toastMsg.msg}</span>
+            <button
+              type="button"
+              onClick={clearToast}
+              className="shrink-0 rounded p-0.5 text-white/80 hover:bg-white/10 hover:text-white"
+              aria-label="Dismiss notification"
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+      )}
+
+      <Header />
+
+      <main className="desktop-scrollbar flex-1 overflow-auto pb-12">
+        {currentPage === 'whitney-board' && (
+          <WhitneyBoard onRoomClick={handleRoomClick} onAddRoomClick={() => setCurrentPage('room-data')} />
+        )}
+
+        {currentPage === 'checkout-page' && (
+          <CheckoutPage
+            selectedRoomId={selectedRoom?.id}
+            onRoomSelect={(id) => setSelectedRoom(rooms.find(r => r.id === id) || null)}
+            onAddCharge={(chg) => {
+            const d = useDataStore.getState();
+            d.addCharge({ id: Date.now(), ...chg });
+            const targetFolio = d.folios.find(f => f.id === chg.folio_id);
+            if (targetFolio) {
+              d.updateFolio(targetFolio.id, { balance: (targetFolio.balance || 0) + Number(chg.amount || 0) });
+            }
+            showToast('Charge added to folio.', 'success');
+          }}
+            onRemoveCharge={(cid) => {
+              useDataStore.getState().removeCharge(cid);
+              showToast('Charge removed.', 'info');
+            }}
+            onSettleCheckout={handleSettleCheckout}
+            onSettleWithoutCheckout={handleSettleWithoutCheckout}
+            onPreviewInvoice={(rid) => {
+              setSelectedRoom(rooms.find(r => r.id === rid) || null);
+              setActiveModal('account-status-modal');
+            }}
+          />
+        )}
+
+        {currentPage === 'guest-list' && <GuestList />}
+
+        {currentPage === 'guest-checks' && (
+          <GuestChecks
+            onSelectFolio={(fid) => {
+              const f = folios.find(fl => fl.id === fid);
+              if (f) {
+                setSelectedRoom(rooms.find(r => r.id === f.room_id) || null);
+                setActiveModal('account-status-modal');
+              }
+            }}
+          />
+        )}
+
+        {(currentPage === 'company-payments' || currentPage === 'city-ledger') && (
+          <CompanyPayments
+            viewMode={currentPage as 'company-payments' | 'city-ledger'}
+            onAddCompanyPayment={(p) => {
+              const d = useDataStore.getState();
+              if (!p.companyId && p.name) {
+                d.addCompany({ id: Date.now(), name: p.name, contact: p.contact, phone: p.phone });
+              }
+              if (p.folioId) {
+                d.addPayment({
+                  id: Date.now(),
+                  folio_id: p.folioId,
+                  amount: p.amount,
+                  payment_method: p.method,
+                  payment_type: 'ADD PAYMENT',
+                  details: `Corporate Payment: ${p.name} Ref #${p.reference}`,
+                  doc_date: todayStr()
+                });
+                const clFolio = d.folios.find(f => f.id === p.folioId);
+                if (clFolio) {
+                  d.updateFolio(p.folioId, { balance: Math.max(0, clFolio.balance - p.amount) });
+                }
+              }
+              showToast(`Corporate payment of ${formatCurrency(p.amount)} recorded.`, 'success');
+            }}
+          />
+        )}
+
+        {currentPage === 'room-transfer-page' && (
+          <RoomTransferPage
+            initialSrcRoomId={selectedRoom?.id}
+            onPerformTransfer={(srcId, dstId, reason, notes) => {
+              const d = useDataStore.getState();
+              const folio = d.folios.find(f => f.room_id === srcId && f.status === 'ACTIVE');
+              const dstRoom = d.rooms.find(r => r.id === dstId);
+              if (folio && dstRoom) {
+                d.updateFolio(folio.id, { room_id: dstId, rate_per_night: dstRoom.rate });
+                d.updateRoom(srcId, { status: 'VACANT_DIRTY' });
+                d.updateRoom(dstId, { status: 'OCCUPIED' });
+                showToast(`Room transfer executed (${reason}).`, 'success');
+                setCurrentPage('whitney-board');
+              }
+            }}
+          />
+        )}
+
+        {(currentPage === 'sales-report' || currentPage === 'shift-report' || currentPage === 'occupancy') && (
+          <Reports type={currentPage === 'sales-report' ? 'sales' : currentPage === 'shift-report' ? 'shift' : 'occupancy'} />
+        )}
+
+        {currentPage === 'room-data' && <RoomData />}
+
+        {currentPage === 'new-reservation' || currentPage === 'reservation-list' ? (
+          <Reservations
+            onAddReservation={(rsv) => {
+              const d = useDataStore.getState();
+              d.addReservation({
+                id: Date.now(),
+                name: rsv.name || '',
+                phone: rsv.phone,
+                email: rsv.email,
+                arrival: rsv.arrival || todayStr(),
+                departure: rsv.departure || todayStr(),
+                category_id: rsv.category_id || 1,
+                status: rsv.status || 'Confirmed',
+                requests: rsv.requests
+              });
+              showToast(`Reservation created for ${rsv.name}`, 'success');
+              setCurrentPage('reservation-list');
+            }}
+            onConvertToCheckIn={(rsvId) => {
+              const r = reservations.find(rez => rez.id === rsvId);
+              if (r) {
+                const matchingRoom = rooms.find(rm => rm.status === 'VACANT_CLEAN' && rm.category_id === r.category_id);
+                if (matchingRoom) {
+                  setSelectedRoom(matchingRoom);
+                  setIsNewCheckIn(true);
+                  setActiveModal('guest-profile');
+                  useDataStore.getState().updateReservation(rsvId, { status: 'Checked In' });
+                } else {
+                  showToast('No matching vacant clean room available for this category.', 'error');
+                }
+              }
+            }}
+          />
+        ) : null}
+
+        {currentPage === 'night-audit' && (
+          <NightAudit onRunNightAudit={handleRunNightAudit} />
+        )}
+
+        {currentPage === 'chart-accounts' || currentPage === 'journal-entries' ? (
+          <GeneralLedger />
+        ) : null}
+
+        {currentPage === 'pos' || currentPage === 'menu-items' ? (
+          <POS
+            onAddMenuItem={(m) => {
+              useDataStore.getState().addMenuItem({ id: Date.now(), ...m } as MenuItem);
+              showToast(`Menu item ${m.name} created.`, 'success');
+            }}
+            onRemoveMenuItem={(mid) => useDataStore.getState().removeMenuItem(mid)}
+            onChargePOSOrder={(payload) => {
+              if (payload.folioId) {
+                const desc = payload.cart.map((c: any) => `${c.name} x${c.qty}`).join(', ');
+                useDataStore.getState().addCharge({
+                  id: Date.now(),
+                  folio_id: payload.folioId,
+                  description: `POS: ${desc}`,
+                  amount: payload.total,
+                  charge_type: 'FOOD',
+                  posted_at: todayStr()
+                });
+                showToast(`Order charged to guest folio (${formatCurrency(payload.total)})`, 'success');
+              } else {
+                showToast(`Walk-in cash sale completed (${formatCurrency(payload.total)})`, 'success');
+              }
+            }}
+          />
+        ) : null}
+
+        {currentPage === 'stock-items' || currentPage === 'stock-movement' ? (
+          <Inventory
+            onAddStockItem={(s) => {
+              useDataStore.getState().addStockItem({ id: Date.now(), ...s } as any);
+              showToast(`Stock item ${s.name} created.`, 'success');
+            }}
+            onRecordMovement={(m) => {
+              const d = useDataStore.getState();
+              d.addMovement({ id: Date.now(), ...m } as any);
+              if (m.item_id) {
+                const item = d.stockItems.find(i => i.id === m.item_id);
+                if (item) {
+                  const newQty = m.type === 'IN' ? item.quantity + (m.qty || 0) : item.quantity - (m.qty || 0);
+                  d.updateStockItem(m.item_id, { quantity: Math.max(0, newQty) });
+                }
+              }
+              showToast('Stock movement logged.', 'success');
+            }}
+          />
+        ) : null}
+
+        {currentPage === 'employees' || currentPage === 'process-payroll' ? (
+          <Payroll
+            onAddEmployee={(emp) => {
+              useDataStore.getState().addEmployee({ id: Date.now(), ...emp } as any);
+              showToast(`Staff member ${emp.name} added.`, 'success');
+            }}
+            onProcessPayroll={async () => {
+              const d = useDataStore.getState();
+              const activeEmployees = d.employees.filter(e => e.status === 'Active');
+              if (activeEmployees.length === 0) {
+                showToast('No active employees registered. Add staff first.', 'error');
+                return;
+              }
+              const period = todayStr().slice(0, 7);
+              if (d.payrollRecords.some(r => r.period === period)) {
+                showToast(`Monthly payroll for ${period} has already been processed.`, 'error');
+                return;
+              }
+              const confirmed = await requestConfirm(
+                `Process monthly payroll for ${period}?`,
+                `${activeEmployees.length} active staff will be paid and the payroll records will be saved locally.`,
+                { confirmLabel: 'Process payroll', tone: 'danger' }
+              );
+              if (!confirmed) return;
+
+              const records: PayrollRecord[] = activeEmployees.map(emp => {
+                const base = Number(emp.salary) || 0;
+                const allowance = Number(emp.allowance) || 0;
+                const gross = base + allowance;
+                const taxRate = (Number(emp.tax_rate) || 0) / 100;
+                const deductions = gross * taxRate;
+                return {
+                  id: Date.now() + Math.random(),
+                  employee_id: emp.id,
+                  employee_name: emp.name,
+                  period,
+                  gross_pay: gross,
+                  allowance,
+                  deductions,
+                  net_pay: Math.max(0, gross - deductions),
+                  processed_at: new Date().toISOString(),
+                  status: 'PAID' as const
+                };
+              });
+
+              d.setPayrollRecords([...d.payrollRecords, ...records]);
+              const totalNet = records.reduce((s, r) => s + r.net_pay, 0);
+              const totalGross = records.reduce((s, r) => s + r.gross_pay, 0);
+              showToast(
+                `Payroll processed for ${period}: ${records.length} staff, Gross ${formatCurrency(totalGross)}, Net ${formatCurrency(totalNet)}.`,
+                'success'
+              );
+            }}
+          />
+        ) : null}
+
+        {currentPage === 'sqlite-schema' && <SchemaView />}
+
+        {(currentPage === 'file-maintenance' || currentPage === 'user-management' ||
+          currentPage === 'role-settings' || currentPage === 'system-settings' ||
+          currentPage === 'export-data' || currentPage === 'about-app') && (
+          <Utilities
+            viewMode={currentPage as 'file-maintenance' | 'user-management' | 'role-settings' | 'system-settings' | 'export-data' | 'about-app'}
+            onResetApp={async () => {
+              localStorage.clear();
+              if (isTauri()) {
+                try {
+                  const { invoke } = await import('@tauri-apps/api/core');
+                  await invoke('clear_state');
+                } catch {}
+              }
+              window.location.reload();
+            }}
+            onResetFinances={() => {
+              const d = useDataStore.getState();
+              d.setFolios([]);
+              d.setCharges([]);
+              d.setPayments([]);
+              d.setTransactions([]);
+              showToast('Financial transactions reset.', 'info');
+            }}
+          />
+        )}
+
+        {(() => {
+          const KNOWN_PAGES = [
+            'whitney-board', 'checkout-page', 'guest-list', 'guest-checks',
+            'company-payments', 'city-ledger', 'room-transfer-page',
+            'sales-report', 'shift-report', 'occupancy', 'room-data',
+            'new-reservation', 'reservation-list', 'night-audit',
+            'chart-accounts', 'journal-entries', 'pos', 'menu-items',
+            'stock-items', 'stock-movement', 'employees', 'process-payroll',
+            'sqlite-schema', 'file-maintenance', 'user-management',
+            'role-settings', 'system-settings', 'export-data', 'about-app'
+          ];
+          if (KNOWN_PAGES.includes(currentPage)) return null;
+
+          const FALLBACK_INFO: Record<string, { title: string; hint: string; goTo: string }> = {
+            'account-status': {
+              title: 'Guest Statement / Account Status',
+              hint: 'Statements are opened from an occupied room on the Whitney Board. Click an occupied room to view its statement.',
+              goTo: 'whitney-board'
+            },
+            'transfer-void-guest': {
+              title: 'Transfer / Void Guest Check',
+              hint: 'Guest folio transfers are performed from the Guest Checks screen.',
+              goTo: 'guest-checks'
+            },
+            'transfer-void-group': {
+              title: 'Transfer / Void Group Transaction',
+              hint: 'Group transaction transfers are performed from the Guest Checks screen.',
+              goTo: 'guest-checks'
+            },
+            'room-rebate': {
+              title: 'Room Rebate',
+              hint: 'Rebates are recorded as journal entries in the General Ledger.',
+              goTo: 'journal-entries'
+            },
+            'debit-credit-notes': {
+              title: 'Debit / Credit Notes',
+              hint: 'Notes are recorded as journal entries in the General Ledger.',
+              goTo: 'journal-entries'
+            }
+          };
+
+          const info = FALLBACK_INFO[currentPage];
+          return (
+            <div className="p-6 max-w-2xl mx-auto">
+              <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm p-8 text-center space-y-4">
+                <AlertTriangle className="w-10 h-10 mx-auto text-amber-500" />
+                <h2 className="font-serif font-bold text-xl text-[color:var(--brand)]">
+                  {info ? info.title : 'Page Not Available'}
+                </h2>
+                <p className="text-xs text-gray-600">
+                  {info ? info.hint : `The requested page "${currentPage}" is not available in this build.`}
+                </p>
+                <button
+                  onClick={() => setCurrentPage(info ? info.goTo : 'whitney-board')}
+                  className="px-6 py-2 bg-[color:var(--brand)] hover:bg-[color:var(--brand-dark)] text-white text-xs font-bold rounded shadow"
+                >
+                  Continue
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </main>
+
+      {activeModal === 'guest-profile' && selectedRoom && (
+        <GuestProfileModal
+          room={selectedRoom}
+          isNewCheckIn={isNewCheckIn}
+          onClose={closeModal}
+          onCheckInSubmit={handleCheckInSubmit}
+          onOpenPayments={() => {
+            setActiveModal(null);
+            setCurrentPage('checkout-page');
+          }}
+          onOpenAddBill={async (rid) => {
+            const folio = folios.find(fl => fl.room_id === rid && fl.status === 'ACTIVE');
+            if (folio) {
+              const desc = await requestPrompt(
+                'Add a folio charge',
+                'Record an additional charge for this checked-in guest.',
+                { label: 'Charge description', placeholder: 'e.g. Dining', confirmLabel: 'Continue' }
+              );
+              if (!desc?.trim()) return;
+              const amt = await requestPrompt(
+                'Add a folio charge',
+                'Enter the amount to add to the guest folio.',
+                { label: 'Amount (₦)', inputType: 'number', placeholder: '0.00', confirmLabel: 'Add charge' }
+              );
+              if (amt && Number(amt) > 0) {
+                const d = useDataStore.getState();
+                d.addCharge({
+                  id: Date.now(),
+                  folio_id: folio.id,
+                  description: desc.trim(),
+                  amount: Number(amt),
+                  charge_type: 'OTHER',
+                  posted_at: todayStr()
+                });
+                d.updateFolio(folio.id, { balance: (folio.balance || 0) + Number(amt) });
+                showToast('Bill charge added to guest folio.', 'success');
+              }
+            }
+          }}
+          onOpenAccountStatus={() => setActiveModal('account-status-modal')}
+          onOpenRoomTransfer={() => {
+            setActiveModal(null);
+            setCurrentPage('room-transfer-page');
+          }}
+          onOpenCheckout={() => {
+            setActiveModal(null);
+            setCurrentPage('checkout-page');
+          }}
+          onEditGuestProfile={async (gid) => {
+            const name = await requestPrompt(
+              'Update guest profile',
+              'Change the guest first name saved in this local hotel database.',
+              { label: 'First name', confirmLabel: 'Save change' }
+            );
+            if (name?.trim()) {
+              useDataStore.getState().updateGuest(gid, { firstname: name.trim() });
+              showToast('Guest profile updated.', 'success');
+            }
+          }}
+        />
+      )}
+
+      {activeModal === 'dirty-room-modal' && selectedRoom && (
+        <DirtyRoomModal
+          room={selectedRoom}
+          onClose={closeModal}
+          onConfirmClean={(rid) => {
+            useDataStore.getState().updateRoom(rid, { status: 'VACANT_CLEAN' });
+            showToast(`Room ${selectedRoom.room_number} confirmed Clean & Ready!`, 'success');
+            closeModal();
+          }}
+          onDirectCheckIn={(rid) => {
+            useDataStore.getState().updateRoom(rid, { status: 'VACANT_CLEAN' });
+            setIsNewCheckIn(true);
+            setActiveModal('guest-profile');
+          }}
+          onSetUnavailable={(rid) => {
+            useDataStore.getState().updateRoom(rid, { status: 'UNAVAILABLE' });
+            showToast(`Room ${selectedRoom.room_number} set to Unavailable.`, 'info');
+            closeModal();
+          }}
+        />
+      )}
+
+      {activeModal === 'account-status-modal' && selectedRoom && (
+        <AccountStatusModal
+          room={selectedRoom}
+          onClose={closeModal}
+        />
+      )}
+
+      {activeModal === 'unavailable-room-modal' && selectedRoom && (
+        <UnavailableRoomModal
+          room={selectedRoom}
+          onClose={closeModal}
+          onChangeStatus={(rid, newStatus) => {
+            useDataStore.getState().updateRoom(rid, { status: newStatus });
+            const label = newStatus === 'VACANT_CLEAN' ? 'Vacant Clean' : 'Vacant Dirty';
+            showToast(`Room ${selectedRoom.room_number} status updated to ${label}.`, 'success');
+            closeModal();
+          }}
+        />
+      )}
+
+      <DialogHost />
+    </div>
+  );
+}

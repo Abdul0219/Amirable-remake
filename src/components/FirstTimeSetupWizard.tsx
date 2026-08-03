@@ -1,0 +1,297 @@
+﻿import React, { useState } from 'react';
+import { Shield, Building2, Percent, CheckCircle2, Sparkles } from 'lucide-react';
+import { User, SystemSettings } from '../types';
+import { useUIStore } from '../store/uiStore';
+
+interface FirstTimeSetupWizardProps {
+  onCompleteSetup: (payload: {
+    adminUser: User;
+    settings: SystemSettings;
+    seedSampleData: boolean;
+  }) => void;
+}
+
+export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCompleteSetup }) => {
+  const showToast = useUIStore(s => s.showToast);
+  const [step, setStep] = useState<number>(1);
+
+  // Step 1: Admin Account
+  const [username, setUsername] = useState('A.Adam');
+  const [fullname, setFullname] = useState('System Administrator');
+  const [password, setPassword] = useState('235711');
+  const [confirmPass, setConfirmPass] = useState('235711');
+
+  // Step 2: Hotel Profile
+  const [hotelName, setHotelName] = useState('Amirable Hotel & Hospitality');
+  const [address, setAddress] = useState('No. 3 Park Lane Street, Jiyola, Adamawa State');
+  const [phone, setPhone] = useState('09139184899, 09121412994');
+  const [currency, setCurrency] = useState('NAIRA');
+
+  // Step 3: Seed Data
+  const [seedSampleData, setSeedSampleData] = useState(true);
+
+  const handleNextStep1 = () => {
+    if (!username.trim() || !fullname.trim() || !password.trim()) {
+      showToast('All fields are required.', 'error');
+      return;
+    }
+
+    if (!/^\d{6}$/.test(password.trim())) {
+      showToast('Password must be exactly 6 numeric digits.', 'error');
+      return;
+    }
+
+    if (password !== confirmPass) {
+      showToast('Passwords do not match.', 'error');
+      return;
+    }
+
+    setStep(2);
+  };
+
+  const handleNextStep2 = () => {
+    if (!hotelName.trim()) {
+      showToast('Hotel Name is required.', 'error');
+      return;
+    }
+    setStep(3);
+  };
+
+  const handleFinish = () => {
+    const adminUser: User = {
+      id: 1,
+      username: username.trim(),
+      password: password.trim(),
+      fullname: fullname.trim(),
+      role: 'Admin',
+      status: 'Active',
+      failedAttempts: 0,
+      mustChangePassword: false,
+      createdAt: new Date().toISOString()
+    };
+
+    const settings: SystemSettings = {
+      hotel_name: hotelName.trim(),
+      hotel_address: address.trim(),
+      hotel_phone: phone.trim(),
+      currency,
+      footer_text: 'Cheques not acceptable unless previously approved'
+    };
+
+    onCompleteSetup({
+      adminUser,
+      settings,
+      seedSampleData
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--brand-deep)] via-[color:var(--brand)] to-[color:var(--brand-deep)] flex items-center justify-center p-4">
+      <div className="bg-[color:var(--surface-cream-light)] rounded-xl shadow-2xl border border-[color:var(--gold)] max-w-xl w-full p-8 space-y-6 text-xs text-gray-800">
+        {/* Header */}
+        <div className="text-center space-y-2 border-b border-[color:var(--border-beige)] pb-4">
+          <img
+            src="/logo.jpg"
+            alt="Amirable Hotel & Hospitality Logo"
+            className="h-16 w-auto mx-auto object-contain bg-white rounded-lg p-1 border border-slate-200 shadow-sm"
+          />
+          <div className="flex justify-center items-center gap-2">
+            <Sparkles className="w-5 h-5 text-[color:var(--blue-accent)]" />
+            <h1 className="font-bold text-xl text-[color:var(--brand)] uppercase tracking-wide">
+              Amirable Hotel & Hospitality Initial Setup
+            </h1>
+          </div>
+          <p className="text-gray-500 text-xs">Configure system defaults & offline operation options</p>
+
+          {/* Steps Indicator */}
+          <div className="flex justify-between items-center pt-3 text-[11px] font-bold text-gray-500 max-w-md mx-auto">
+            <span className={step >= 1 ? 'text-[color:var(--brand)]' : ''}>1. Admin</span>
+            <span>â†’</span>
+            <span className={step >= 2 ? 'text-[color:var(--brand)]' : ''}>2. Profile</span>
+            <span>â†’</span>
+            <span className={step >= 3 ? 'text-[color:var(--brand)]' : ''}>3. Complete</span>
+          </div>
+        </div>
+
+        {/* Step 1: Admin Account */}
+        {step === 1 && (
+          <div className="space-y-4">
+            <h3 className="font-semibold text-sm text-[color:var(--brand)] flex items-center gap-1.5">
+              <Shield className="w-4 h-4 text-[color:var(--gold)]" />
+              Step 1: Create Administrator Credentials
+            </h3>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Admin Username *</label>
+              <input
+                type="text"
+                value={username}
+                onChange={e => setUsername(e.target.value)}
+                placeholder="e.g. A.Adam"
+                className="w-full p-2 border border-gray-300 rounded font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Administrator Full Name *</label>
+              <input
+                type="text"
+                value={fullname}
+                onChange={e => setFullname(e.target.value)}
+                placeholder="Full name"
+                className="w-full p-2 border border-gray-300 rounded"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">6-Digit Password *</label>
+                <input
+                  type="password"
+                  maxLength={6}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="6 digits"
+                  className="w-full p-2 border border-gray-300 rounded"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Confirm Password *</label>
+                <input
+                  type="password"
+                  maxLength={6}
+                  value={confirmPass}
+                  onChange={e => setConfirmPass(e.target.value)}
+                  placeholder="Confirm password"
+                  className="w-full p-2 border border-gray-300 rounded"
+                />
+              </div>
+            </div>
+
+            <button
+              onClick={handleNextStep1}
+              className="w-full py-2.5 bg-[color:var(--brand)] text-white font-bold rounded shadow hover:bg-[color:var(--brand-dark)] mt-4"
+            >
+              CONTINUE TO HOTEL PROFILE â†’
+            </button>
+          </div>
+        )}
+
+        {/* Step 2: Hotel Profile */}
+        {step === 2 && (
+          <div className="space-y-4">
+            <h3 className="font-semibold text-sm text-[color:var(--brand)] flex items-center gap-1.5">
+              <Building2 className="w-4 h-4 text-[color:var(--gold)]" />
+              Step 2: Hotel & Organization Profile
+            </h3>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Hotel / Organization Name *</label>
+              <input
+                type="text"
+                value={hotelName}
+                onChange={e => setHotelName(e.target.value)}
+                placeholder="Hotel name"
+                className="w-full p-2 border border-gray-300 rounded font-bold text-[color:var(--brand)]"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Full Physical Address</label>
+              <input
+                type="text"
+                value={address}
+                onChange={e => setAddress(e.target.value)}
+                placeholder="Hotel address"
+                className="w-full p-2 border border-gray-300 rounded"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Telephone Numbers</label>
+              <input
+                type="text"
+                value={phone}
+                onChange={e => setPhone(e.target.value)}
+                placeholder="e.g. 09139184899, 09121412994"
+                className="w-full p-2 border border-gray-300 rounded"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Operating Currency</label>
+              <select
+                value={currency}
+                onChange={e => setCurrency(e.target.value)}
+                className="w-full p-2 border border-gray-300 rounded"
+              >
+                <option value="NAIRA">NAIRA (â‚¦)</option>
+                <option value="USD">US DOLLAR ($)</option>
+                <option value="GBP">POUND STERLING (Â£)</option>
+                <option value="EUR">EURO (â‚¬)</option>
+                <option value="CFA">CFA FRANC</option>
+              </select>
+            </div>
+
+            <div className="flex justify-between gap-3 pt-2">
+              <button
+                onClick={() => setStep(1)}
+                className="px-4 py-2 border rounded font-semibold text-gray-700"
+              >
+                â† Back
+              </button>
+              <button
+                onClick={handleNextStep2}
+                className="px-6 py-2 bg-[color:var(--brand)] text-white font-bold rounded shadow hover:bg-[color:var(--brand-dark)]"
+              >
+                CONTINUE TO TAX DEFAULTS â†’
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Complete & Optional Seed */}
+        {step === 3 && (
+          <div className="space-y-4">
+            <h3 className="font-semibold text-sm text-[color:var(--brand)] flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-[color:var(--green)]" />
+              Step 3: Initial Data Seed Selection
+            </h3>
+
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded space-y-2">
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={seedSampleData}
+                  onChange={e => setSeedSampleData(e.target.checked)}
+                  className="w-4 h-4 text-[color:var(--brand)]"
+                />
+                Pre-load Standard Categories & Demonstration Inventory
+              </label>
+              <p className="text-gray-500 text-[11px] pl-6">
+                Check this option to pre-populate standard room categories (Block Annex, Main, Standard, Bronx), sample rooms, and menu items.
+                Uncheck for a 100% blank hotel database.
+              </p>
+            </div>
+
+            <div className="flex justify-between gap-3 pt-2">
+              <button
+                onClick={() => setStep(2)}
+                className="px-4 py-2 border rounded font-semibold text-gray-700"
+              >
+                â† Back
+              </button>
+              <button
+                onClick={handleFinish}
+                className="px-8 py-2.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white font-bold text-sm rounded shadow transition-transform hover:scale-105"
+              >
+                FINISH & INITIALIZE SYSTEM
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

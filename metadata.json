@@ -1,0 +1,6 @@
+{
+  "name": "Amirable HM Hotel Management System",
+  "description": "Offline-first Hotel Management System with dynamic room management, guest folios, cashiering, inventory, accounting, and reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
