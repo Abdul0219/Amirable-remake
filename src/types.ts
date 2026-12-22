@@ -184,11 +184,13 @@ export interface PayrollRecord {
 export interface User {
   id: number;
   username: string;
-  password: string;
+  /** Salted PBKDF2-SHA256 hash (pbkdf2_sha256$iterations$salt$hash). Never plaintext. */
+  passwordHash: string;
   fullname: string;
   role: 'Admin' | 'Manager' | 'Front Desk' | 'Accountant' | string;
   status: 'Active' | 'Disabled';
   failedAttempts: number;
+  lockedUntil?: string;
   mustChangePassword?: boolean;
   createdAt?: string;
   lastLogin?: string;

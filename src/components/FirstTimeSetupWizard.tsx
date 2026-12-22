@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Shield, Building2, CheckCircle2, Sparkles } from 'lucide-react';
 import { User, SystemSettings } from '../types';
 import { useUIStore } from '../store/uiStore';
+import { hashPassword, validatePasswordPolicy } from '../lib/crypto';
 
 interface FirstTimeSetupWizardProps {
   onCompleteSetup: (payload: {
@@ -15,11 +16,11 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
   const showToast = useUIStore(s => s.showToast);
   const [step, setStep] = useState<number>(1);
 
-  // Step 1: Admin Account
-  const [username, setUsername] = useState('A.Adam');
-  const [fullname, setFullname] = useState('System Administrator');
-  const [password, setPassword] = useState('235711');
-  const [confirmPass, setConfirmPass] = useState('235711');
+  // Step 1: Admin Account — no seeded credentials; operator must choose their own
+  const [username, setUsername] = useState('');
+  const [fullname, setFullname] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
 
   // Step 2: Hotel Profile
   const [hotelName, setHotelName] = useState('Amirable Hotel & Hospitality');
@@ -36,8 +37,9 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
       return;
     }
 
-    if (!/^\d{6}$/.test(password.trim())) {
-      showToast('Password must be exactly 6 numeric digits.', 'error');
+    const policyError = validatePasswordPolicy(password);
+    if (policyError) {
+      showToast(policyError, 'error');
       return;
     }
 
@@ -57,11 +59,24 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
     setStep(3);
   };
 
-  const handleFinish = () => {
+  const handleFinish = async () => {
+    const policyError = validatePasswordPolicy(password);
+    if (policyError) {
+      showToast(policyError, 'error');
+      setStep(1);
+      return;
+    }
+    let passwordHash: string;
+    try {
+      passwordHash = await hashPassword(password);
+    } catch {
+      showToast('Unable to secure password. Please try again.', 'error');
+      return;
+    }
     const adminUser: User = {
       id: 1,
       username: username.trim(),
-      password: password.trim(),
+      passwordHash,
       fullname: fullname.trim(),
       role: 'Admin',
       status: 'Active',
@@ -145,22 +160,23 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">6-Digit Password *</label>
+                <label className="block font-semibold text-gray-700 mb-1">Password *</label>
                 <input
                   type="password"
-                  maxLength={6}
+                  autoComplete="new-password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder="6 digits"
+                  placeholder="8+ chars, letters & numbers"
                   className="w-full p-2 border border-gray-300 rounded"
                 />
+                <p className="text-[10px] text-gray-500 mt-1">Min 8 chars, at least one letter and one number.</p>
               </div>
 
               <div>
                 <label className="block font-semibold text-gray-700 mb-1">Confirm Password *</label>
                 <input
                   type="password"
-                  maxLength={6}
+                  autoComplete="new-password"
                   value={confirmPass}
                   onChange={e => setConfirmPass(e.target.value)}
                   placeholder="Confirm password"

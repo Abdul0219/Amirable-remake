@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 import { useSyncStore } from '../store/syncStore';
 import { requestConfirm } from '../lib/dialogs';
+import { hasPermission as checkPermission } from '../lib/auth';
 
 interface HeaderProps {}
 
@@ -20,12 +21,7 @@ export const Header: React.FC<HeaderProps> = () => {
   const logout = useAuthStore(s => s.logout);
   const setShowChangePassPrompt = useAuthStore(s => s.setShowChangePassPrompt);
 
-  const hasPermission = (perm: string): boolean => {
-    if (!currentUser) return false;
-    if (currentUser.role === 'Admin') return true;
-    const perms = rolePermissions[currentUser.role];
-    return perms ? perms.includes(perm) : false;
-  };
+  const hasPermission = (perm: string): boolean => checkPermission(currentUser, rolePermissions, perm);
 
   const handleLogout = async () => {
     const confirmed = await requestConfirm(

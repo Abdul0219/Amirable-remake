@@ -9,6 +9,8 @@ import {
 } from './types';
 import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, todayStr, formatCurrency, rebillFolio } from './lib/storage';
 import { addBillToCalendar } from './lib/calendar';
+import { migrateLegacyPasswords } from './lib/crypto';
+import { IDLE_TIMEOUT_MS } from './lib/auth';
 
 import { Header } from './components/Header';
 import { WhitneyBoard } from './components/WhitneyBoard';
@@ -61,17 +63,6 @@ function persistAll() {
     saveJSON(key, getter());
   }
   saveRolePermissions(useDataStore.getState().rolePermissions);
-}
-
-const authKeys: [string, () => any][] = [
-  ['currentUser', () => useAuthStore.getState().currentUser],
-  ['isAuthenticated', () => useAuthStore.getState().isAuthenticated],
-];
-
-function persistAuth() {
-  for (const [key, getter] of authKeys) {
-    saveJSON(key, getter());
-  }
 }
 
 export default function App() {
@@ -129,34 +120,35 @@ export default function App() {
     return unsub;
   }, []);
 
-  useEffect(() => {
-    let prevAuth = JSON.stringify({ cu: useAuthStore.getState().currentUser, ia: useAuthStore.getState().isAuthenticated });
-    const unsub = useAuthStore.subscribe(() => {
-      const curr = JSON.stringify({ cu: useAuthStore.getState().currentUser, ia: useAuthStore.getState().isAuthenticated });
-      if (curr === prevAuth) return;
-      prevAuth = curr;
-      persistAuth();
-    });
-    return unsub;
-  }, []);
-
   // Apply theme on <html> so all scoped CSS variables take effect
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Auto-logout: clear auth state when the app window is closed
+  // Auto-logout on idle: sign out after 30 minutes of no activity while authenticated
   useEffect(() => {
-    const clearAuthOnClose = () => {
-      const STORAGE_PREFIX = 'AmirableHM_';
-      localStorage.setItem(STORAGE_PREFIX + 'isAuthenticated', JSON.stringify(false));
-      localStorage.setItem(STORAGE_PREFIX + 'currentUser', JSON.stringify(null));
-      useAuthStore.getState().setIsAuthenticated(false);
-      useAuthStore.getState().setCurrentUser(null);
+    if (!isAuthenticated) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => useAuthStore.getState().logout(), IDLE_TIMEOUT_MS);
     };
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach(ev => window.addEventListener(ev, reset, { passive: true }));
+    reset();
+    return () => {
+      clearTimeout(timer);
+      events.forEach(ev => window.removeEventListener(ev, reset));
+    };
+  }, [isAuthenticated]);
 
-    window.addEventListener('beforeunload', clearAuthOnClose);
-    return () => window.removeEventListener('beforeunload', clearAuthOnClose);
+  // One-time migration of legacy plaintext passwords to salted hashes
+  useEffect(() => {
+    let cancelled = false;
+    migrateLegacyPasswords(useDataStore.getState().users).then(({ users: migrated, changed }) => {
+      if (changed && !cancelled) useDataStore.getState().setUsers(migrated as User[]);
+    }).catch(err => console.error('Password migration failed', err));
+    return () => { cancelled = true; };
   }, []);
 
   // Tauri: initial load from SQLite on mount
@@ -176,13 +168,15 @@ export default function App() {
       if (data.stockItems) dataStore.setStockItems(data.stockItems as any[]);
       if (data.stockMovements) dataStore.setMovements(data.stockMovements as any[]);
       if (data.employees) dataStore.setEmployees(data.employees as any[]);
-      if (data.users) dataStore.setUsers(data.users as any[]);
+      if (data.users) {
+        migrateLegacyPasswords(data.users as User[]).then(({ users }) => dataStore.setUsers(users))
+          .catch(() => dataStore.setUsers(data.users as any[]));
+      }
       if (data.settings) dataStore.setSettings(data.settings as SystemSettings);
       if (data.journalEntries) dataStore.setTransactions(data.journalEntries as any[]);
       const authStore = useAuthStore.getState();
       if (data.firstRunCompleted !== undefined) authStore.setIsFirstRun(!data.firstRunCompleted);
-      if (data.isAuthenticated !== undefined) authStore.setIsAuthenticated(data.isAuthenticated as boolean);
-      if (data.currentUser) authStore.setCurrentUser(data.currentUser as any);
+      // isAuthenticated / currentUser are deliberately ignored — session is always memory-only.
     });
   }, []);
 

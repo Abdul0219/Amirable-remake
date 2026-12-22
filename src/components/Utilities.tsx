@@ -3,6 +3,7 @@ import { Settings, Shield, UserCheck, Database, Download, Upload, Plus, Trash2, 
 import { RolePermissions } from '../types';
 import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationalities, getDesignations, getDepartments, getPOSCategories, getStockCategories, getPaymentMethods, getPaymentDetails, getBillToOptions, getSexOptions, getCleaningItems, getRoles, exportToCSV, todayStr } from '../lib/storage';
 import { requestConfirm, requestPrompt } from '../lib/dialogs';
+import { hashPassword, validatePasswordPolicy } from '../lib/crypto';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
@@ -121,26 +122,36 @@ export const Utilities: React.FC<UtilitiesProps> = ({
     showToast('System settings saved.', 'success');
   };
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUsername.trim() || !newFullname.trim() || !newPassword.trim()) {
       showToast('All fields are required.', 'error');
       return;
     }
 
-    if (!/^\d{6}$/.test(newPassword.trim())) {
-      showToast('Password must be exactly 6 numeric digits.', 'error');
+    const policyError = validatePasswordPolicy(newPassword);
+    if (policyError) {
+      showToast(policyError, 'error');
+      return;
+    }
+
+    let passwordHash: string;
+    try {
+      passwordHash = await hashPassword(newPassword);
+    } catch {
+      showToast('Unable to secure password. Please try again.', 'error');
       return;
     }
 
     const newUser: any = {
       id: Date.now(),
       username: newUsername.trim(),
-      password: newPassword.trim(),
+      passwordHash,
       fullname: newFullname.trim(),
       role: newRole,
       status: 'Active',
       failedAttempts: 0,
+      lockedUntil: undefined,
       mustChangePassword: true,
       createdAt: new Date().toISOString()
     };
@@ -165,13 +176,23 @@ export const Utilities: React.FC<UtilitiesProps> = ({
   };
 
   const resetUserLockout = async (userId: number) => {
-    const newPass = await requestPrompt('Reset user password', 'Enter a new 6-digit numeric password for this user.', {
+    const newPass = await requestPrompt('Reset user password', 'Enter a new password (min 8 chars, letters and numbers) for this user.', {
       label: 'New password',
       inputType: 'password',
       confirmLabel: 'Reset password'
     });
-    if (!newPass || !/^\d{6}$/.test(newPass.trim())) {
-      showToast('Password must be 6 digits.', 'error');
+    if (!newPass) return;
+    const policyError = validatePasswordPolicy(newPass);
+    if (policyError) {
+      showToast(policyError, 'error');
+      return;
+    }
+
+    let passwordHash: string;
+    try {
+      passwordHash = await hashPassword(newPass);
+    } catch {
+      showToast('Unable to secure password. Please try again.', 'error');
       return;
     }
 
@@ -179,8 +200,9 @@ export const Utilities: React.FC<UtilitiesProps> = ({
       if (u.id === userId) {
         return {
           ...u,
-          password: newPass.trim(),
+          passwordHash,
           failedAttempts: 0,
+          lockedUntil: undefined,
           mustChangePassword: true
         } as any;
       }
@@ -595,13 +617,13 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">6-Digit Password *</label>
+                  <label className="block font-semibold text-gray-700 mb-1">Password *</label>
                   <input
                     type="password"
-                    maxLength={6}
+                    autoComplete="new-password"
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
-                    placeholder="6 numeric digits"
+                    placeholder="8+ chars, letters & numbers"
                     className="w-full p-2 border border-gray-300 rounded"
                   />
                 </div>

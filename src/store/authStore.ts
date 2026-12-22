@@ -17,10 +17,12 @@ interface AuthState {
   updateCurrentUser: (partial: Partial<User>) => void;
 }
 
+// Session state is memory-only: isAuthenticated and currentUser are never
+// restored from localStorage/SQLite, so reopening the app always requires sign-in.
 export const useAuthStore = create<AuthState>((set) => ({
   isFirstRun: loadJSON<boolean | null>('firstRunCompleted', null) === null,
-  isAuthenticated: loadJSON<boolean>('isAuthenticated', false),
-  currentUser: loadJSON<User | null>('currentUser', null),
+  isAuthenticated: false,
+  currentUser: null,
   showChangePassPrompt: false,
 
   setIsFirstRun: (v) => set({ isFirstRun: v }),
@@ -28,6 +30,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   setCurrentUser: (u) => set({ currentUser: u }),
   setShowChangePassPrompt: (v) => set({ showChangePassPrompt: v }),
   login: (user) => set({ currentUser: user, isAuthenticated: true }),
-  logout: () => set({ currentUser: null, isAuthenticated: false }),
+  logout: () => set({ currentUser: null, isAuthenticated: false, showChangePassPrompt: false }),
   updateCurrentUser: (partial) => set((s) => ({ currentUser: s.currentUser ? { ...s.currentUser, ...partial } : null })),
 }));

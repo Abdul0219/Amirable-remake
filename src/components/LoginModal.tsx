@@ -2,72 +2,105 @@ import React, { useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
+import { User } from '../types';
+import { hashPassword, verifyPassword, validatePasswordPolicy } from '../lib/crypto';
+import { MAX_FAILED_ATTEMPTS, checkLockout, recordFailedAttempt, clearFailedAttempts } from '../lib/auth';
 
 export const LoginModal: React.FC = () => {
   const users = useDataStore(s => s.users);
+  const setUsers = useDataStore(s => s.setUsers);
   const currentUser = useAuthStore(s => s.currentUser);
   const showChangePassPrompt = useAuthStore(s => s.showChangePassPrompt);
   const login = useAuthStore(s => s.login);
   const updateCurrentUser = useAuthStore(s => s.updateCurrentUser);
   const setShowChangePassPrompt = useAuthStore(s => s.setShowChangePassPrompt);
 
-  const [username, setUsername] = useState('A.Adam');
-  const [password, setPassword] = useState('235711');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
 
-    if (!username.trim() || !password.trim()) {
+    if (!username.trim() || !password) {
       setError('Please enter both username and password.');
       return;
     }
 
-    const user = users.find(u => u.username.toLowerCase() === username.trim().toLowerCase());
+    setBusy(true);
+    try {
+      const idx = users.findIndex(u => u.username.toLowerCase() === username.trim().toLowerCase());
+      if (idx < 0) {
+        setError('Invalid username or password.');
+        return;
+      }
 
-    if (!user) {
-      setError('Invalid username or password.');
-      return;
+      const user = users[idx];
+      if (user.status !== 'Active') {
+        setError('Your account is disabled. Contact your administrator.');
+        return;
+      }
+
+      const lock = checkLockout(user);
+      if (lock.locked) {
+        const mins = Math.ceil(lock.remainingMs / 60000);
+        setError(`Account locked. Try again in ${mins} minute${mins === 1 ? '' : 's'} or contact Administrator.`);
+        return;
+      }
+
+      const ok = await verifyPassword(password, user.passwordHash);
+      if (!ok) {
+        const updates = recordFailedAttempt(user);
+        const updated: User = { ...user, ...updates };
+        const next = [...users];
+        next[idx] = updated;
+        setUsers(next); // persists via the dataStore subscription
+        if (updates.lockedUntil) {
+          setError(`Invalid password. Account locked for 15 minutes after ${MAX_FAILED_ATTEMPTS} failed attempts.`);
+        } else {
+          setError(`Invalid password. Attempt ${updates.failedAttempts} of ${MAX_FAILED_ATTEMPTS}.`);
+        }
+        return;
+      }
+
+      // Success: reset lockout and record login, persisting both.
+      const updated: User = { ...user, ...clearFailedAttempts(), lastLogin: new Date().toISOString() };
+      const next = [...users];
+      next[idx] = updated;
+      setUsers(next);
+      setPassword('');
+      if (updated.mustChangePassword) {
+        updateCurrentUser(updated);
+        setShowChangePassPrompt(true);
+      } else {
+        login(updated);
+      }
+    } catch {
+      setError('Unable to verify credentials. Please try again.');
+    } finally {
+      setBusy(false);
     }
-
-    if (user.status !== 'Active') {
-      setError('Your account is disabled. Contact your administrator.');
-      return;
-    }
-
-    if (user.failedAttempts >= 5) {
-      setError('Account locked due to 5 failed login attempts. Contact Administrator.');
-      return;
-    }
-
-    if (user.password !== password.trim()) {
-      const updatedAttempts = (user.failedAttempts || 0) + 1;
-      user.failedAttempts = updatedAttempts;
-      setError(`Invalid password. Attempt ${updatedAttempts} of 5.`);
-      return;
-    }
-
-    // Success
-    user.failedAttempts = 0;
-    user.lastLogin = new Date().toISOString();
-    login(user);
   };
 
-  const handlePasswordChangeSubmit = (e: React.FormEvent) => {
+  const handlePasswordChangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
 
-    if (!newPass.trim() || !confirmPass.trim()) {
+    if (!newPass || !confirmPass) {
       setError('Please fill in both password fields.');
       return;
     }
 
-    if (!/^\d{6}$/.test(newPass.trim())) {
-      setError('Password must be exactly 6 numeric digits.');
+    const policyError = validatePasswordPolicy(newPass);
+    if (policyError) {
+      setError(policyError);
       return;
     }
 
@@ -76,9 +109,23 @@ export const LoginModal: React.FC = () => {
       return;
     }
 
-    if (currentUser) {
-      updateCurrentUser({ password: newPass.trim(), mustChangePassword: false });
-      setShowChangePassPrompt(false);
+    setBusy(true);
+    try {
+      const passwordHash = await hashPassword(newPass);
+      if (currentUser) {
+        const updated: User = { ...currentUser, passwordHash, mustChangePassword: false };
+        const next = users.map(u => (u.id === updated.id ? updated : u));
+        setUsers(next);
+        updateCurrentUser(updated);
+        login(updated);
+        setShowChangePassPrompt(false);
+        setNewPass('');
+        setConfirmPass('');
+      }
+    } catch {
+      setError('Unable to update password. Please try again.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -111,18 +158,20 @@ export const LoginModal: React.FC = () => {
           <form onSubmit={handlePasswordChangeSubmit} className="space-y-4">
             <div className="text-center bg-[color:var(--surface-cream)] p-3 border border-[color:var(--gold)] rounded">
               <span className="font-semibold text-[color:var(--gold-dark)] text-xs">
-                Security Notice: Update Password
+                Security Notice: Set Your Password
               </span>
+              <p className="text-[10px] text-gray-600 mt-1">
+                Minimum 8 characters, including at least one letter and one number.
+              </p>
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">New 6-Digit Password *</label>
+              <label className="block font-semibold text-gray-700 mb-1">New Password *</label>
               <input
                 type="password"
-                maxLength={6}
                 value={newPass}
                 onChange={e => setNewPass(e.target.value)}
-                placeholder="6 digits"
+                placeholder="At least 8 chars with letters and numbers"
                 className="w-full p-2.5 border border-gray-300 rounded focus:border-[color:var(--gold)] focus:outline-none"
               />
             </div>
@@ -131,7 +180,6 @@ export const LoginModal: React.FC = () => {
               <label className="block font-semibold text-gray-700 mb-1">Confirm New Password *</label>
               <input
                 type="password"
-                maxLength={6}
                 value={confirmPass}
                 onChange={e => setConfirmPass(e.target.value)}
                 placeholder="Confirm password"
@@ -141,9 +189,10 @@ export const LoginModal: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-2.5 bg-gradient-to-r from-[color:var(--brand)] to-[color:var(--brand-light)] text-white font-bold rounded shadow hover:opacity-95"
+              disabled={busy}
+              className="w-full py-2.5 bg-gradient-to-r from-[color:var(--brand)] to-[color:var(--brand-light)] text-white font-bold rounded shadow hover:opacity-95 disabled:opacity-60"
             >
-              UPDATE PASSWORD & ENTER SYSTEM
+              {busy ? 'UPDATING...' : 'UPDATE PASSWORD & ENTER SYSTEM'}
             </button>
           </form>
         ) : (
@@ -153,30 +202,32 @@ export const LoginModal: React.FC = () => {
               <label className="block font-semibold text-gray-700 mb-1">Username *</label>
               <input
                 type="text"
+                autoComplete="username"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
-                placeholder="e.g. A.Adam"
+                placeholder="Enter your username"
                 className="w-full p-2.5 border border-gray-300 rounded font-medium focus:border-[color:var(--gold)] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Password (6 Digits) *</label>
+              <label className="block font-semibold text-gray-700 mb-1">Password *</label>
               <input
                 type="password"
-                maxLength={6}
+                autoComplete="current-password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                placeholder="6-digit password"
+                placeholder="Enter your password"
                 className="w-full p-2.5 border border-gray-300 rounded focus:border-[color:var(--gold)] focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-3 bg-gradient-to-r from-[color:var(--brand)] to-[color:var(--brand-light)] text-white text-xs font-bold rounded shadow-md hover:opacity-95 transition-transform hover:-translate-y-0.5"
+              disabled={busy}
+              className="w-full py-3 bg-gradient-to-r from-[color:var(--brand)] to-[color:var(--brand-light)] text-white text-xs font-bold rounded shadow-md hover:opacity-95 transition-transform hover:-translate-y-0.5 disabled:opacity-60"
             >
-              SIGN IN TO AMIRABLE HM
+              {busy ? 'SIGNING IN...' : 'SIGN IN TO AMIRABLE HM'}
             </button>
           </form>
         )}
