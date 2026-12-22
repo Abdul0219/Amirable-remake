@@ -11,6 +11,9 @@ import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, todayStr, f
 import { addBillToCalendar } from './lib/calendar';
 import { migrateLegacyPasswords } from './lib/crypto';
 import { IDLE_TIMEOUT_MS } from './lib/auth';
+import { isRestoreInProgress, getRestoreGeneration } from './lib/backupIO';
+import { diffAudit } from './lib/audit';
+import { dispatchAudit } from './lib/auditIO';
 
 import { Header } from './components/Header';
 import { WhitneyBoard } from './components/WhitneyBoard';
@@ -108,16 +111,39 @@ export default function App() {
 
   const ds = useDataStore.getState;
 
-  // Persistence: store -> localStorage + Tauri
+  // Persistence + audit: store -> localStorage + Tauri, and diff financial/user changes
   useEffect(() => {
-    let prevData = JSON.stringify(ds());
+    let prevStr = JSON.stringify(ds());
+    let prevSnapshot = JSON.parse(prevStr);
+    let lastRestoreGen = getRestoreGeneration();
+    let auditArmed = false;
+    // Arm auditing once initial hydration has settled (avoids logging startup load as edits)
+    const armTimer = setTimeout(() => { auditArmed = true; }, 1500);
+
     const unsub = useDataStore.subscribe(() => {
-      const curr = JSON.stringify(ds());
-      if (curr === prevData) return;
-      prevData = curr;
+      if (isRestoreInProgress()) return;
+      const currStr = JSON.stringify(ds());
+      if (currStr === prevStr) return;
+      const currSnapshot = JSON.parse(currStr);
+      prevStr = currStr;
       persistAll();
+
+      const gen = getRestoreGeneration();
+      if (gen !== lastRestoreGen) {
+        lastRestoreGen = gen;
+        prevSnapshot = currSnapshot;
+        return; // restore already persisted atomically; resync baseline
+      }
+      if (auditArmed) {
+        const deltas = diffAudit(prevSnapshot, currSnapshot);
+        if (deltas.length) {
+          const actor = useAuthStore.getState().currentUser?.username || 'system';
+          void dispatchAudit(deltas, actor);
+        }
+      }
+      prevSnapshot = currSnapshot;
     });
-    return unsub;
+    return () => { clearTimeout(armTimer); unsub(); };
   }, []);
 
   // Apply theme on <html> so all scoped CSS variables take effect

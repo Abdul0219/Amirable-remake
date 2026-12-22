@@ -21,6 +21,38 @@ fn clear_state(state: tauri::State<Database>) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn backup_db(state: tauri::State<Database>, path: String) -> Result<(), String> {
+    state.backup_db(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn backup_db_auto(state: tauri::State<Database>) -> Result<String, String> {
+    state.backup_db_auto().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn append_audit(
+    state: tauri::State<Database>,
+    ts: String,
+    actor: String,
+    action: String,
+    entity: String,
+    entity_id: Option<String>,
+    before: Option<String>,
+    after: Option<String>,
+) -> Result<(), String> {
+    state
+        .append_audit(&ts, &actor, &action, &entity, entity_id.as_deref(), before.as_deref(), after.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn read_audit(state: tauri::State<Database>, limit: i64) -> Result<String, String> {
+    state.read_audit(limit).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn add_to_calendar(ics_content: String) -> Result<(), String> {
     let temp_dir = std::env::temp_dir();
     let file_name = format!("amirable_bill_{}.ics", std::time::SystemTime::now()
@@ -74,6 +106,10 @@ pub fn run() {
             load_state,
             save_state,
             clear_state,
+            backup_db,
+            backup_db_auto,
+            append_audit,
+            read_audit,
             add_to_calendar,
         ])
         .run(tauri::generate_context!())

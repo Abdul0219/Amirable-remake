@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Settings, Shield, UserCheck, Database, Download, Upload, Plus, Trash2, RotateCcw, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { RolePermissions } from '../types';
-import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationalities, getDesignations, getDepartments, getPOSCategories, getStockCategories, getPaymentMethods, getPaymentDetails, getBillToOptions, getSexOptions, getCleaningItems, getRoles, exportToCSV, todayStr } from '../lib/storage';
+import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationalities, getDesignations, getDepartments, getPOSCategories, getStockCategories, getPaymentMethods, getPaymentDetails, getBillToOptions, getSexOptions, getCleaningItems, getRoles, exportToCSV, todayStr, isTauri } from '../lib/storage';
 import { requestConfirm, requestPrompt } from '../lib/dialogs';
 import { hashPassword, validatePasswordPolicy } from '../lib/crypto';
+import { validateBackup } from '../lib/backup';
+import { buildCurrentBackup, createAutoBackupBeforeRestore, createNativeDbBackup, applyBackupSnapshot } from '../lib/backupIO';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
@@ -249,9 +251,9 @@ export const Utilities: React.FC<UtilitiesProps> = ({
     showToast('Role permissions reset to defaults.', 'success');
   };
 
-  // Export JSON Backup
+  // Export versioned JSON Backup (all 18 state sections + schema metadata)
   const handleExportJSON = () => {
-    const json = JSON.stringify(allAppData, null, 2);
+    const json = JSON.stringify(buildCurrentBackup(), null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -260,28 +262,59 @@ export const Utilities: React.FC<UtilitiesProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('Complete backup exported.', 'success');
   };
 
-  // Import JSON Backup
+  // On-demand native SQLite safety backup (Tauri desktop only)
+  const handleNativeBackup = async () => {
+    try {
+      const path = await createNativeDbBackup();
+      if (path) showToast(`Database safety backup saved to: ${path}`, 'success');
+    } catch (err) {
+      showToast('Could not create database backup.', 'error');
+    }
+  };
+
+  // Import JSON Backup: validate first, auto-backup current data, then restore every key
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = async ev => {
+      let parsed: unknown;
       try {
-        const parsed = JSON.parse(ev.target?.result as string);
-        const d = useDataStore.getState();
-        if (parsed.settings) d.setSettings(parsed.settings);
-        if (parsed.rooms) d.setRooms(parsed.rooms);
-        if (parsed.guests) d.setGuests(parsed.guests);
-        if (parsed.folios) d.setFolios(parsed.folios);
-        if (parsed.folioCharges) d.setCharges(parsed.folioCharges);
-        if (parsed.paymentsLog) d.setPayments(parsed.paymentsLog);
-        if (parsed.users) d.setUsers(parsed.users);
-        showToast('Full backup snapshot restored.', 'success');
-      } catch (err) {
-        showToast('Invalid JSON backup file format.', 'error');
+        parsed = JSON.parse(ev.target?.result as string);
+      } catch {
+        showToast('Invalid JSON backup file.', 'error');
+        return;
+      }
+
+      const check = validateBackup(parsed);
+      if (check.ok === false) {
+        showToast(check.error, 'error');
+        return;
+      }
+
+      const confirmed = await requestConfirm(
+        'Restore this backup?',
+        'All current data on this machine will be replaced. A safety backup is created automatically before restoring.',
+        { confirmLabel: 'Restore backup', tone: 'danger' }
+      );
+      if (!confirmed) return;
+
+      try {
+        const safetyPath = await createAutoBackupBeforeRestore();
+        const count = await applyBackupSnapshot(check.snapshot);
+        const note = check.migratedFrom !== null
+          ? ` (migrated from legacy schema ${check.migratedFrom})`
+          : '';
+        const safetyNote = safetyPath ? ` Safety backup: ${safetyPath}` : '';
+        showToast(`Backup restored: ${count} sections${note}.${safetyNote}`, 'success');
+      } catch (err: any) {
+        showToast(err?.message || 'Could not restore backup.', 'error');
       }
     };
     reader.readAsText(file);
@@ -842,7 +875,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
             Complete Database Backup (JSON)
           </h3>
           <p className="text-gray-600">
-            Export a full standalone JSON backup file containing all rooms, folios, charges, payments, inventory, master lists, and user accounts.
+            Export a versioned, standalone JSON backup containing every state section — rooms, folios, charges, payments, inventory, master lists, permissions, and user accounts.
           </p>
           <button
             onClick={handleExportJSON}
@@ -851,6 +884,15 @@ export const Utilities: React.FC<UtilitiesProps> = ({
             <Download className="w-4 h-4" />
             EXPORT COMPLETE BACKUP (JSON)
           </button>
+          {isTauri() && (
+            <button
+              onClick={handleNativeBackup}
+              className="w-full py-2 border border-[color:var(--brand)] text-[color:var(--brand)] font-bold rounded flex items-center justify-center gap-2 hover:bg-[color:var(--surface-cream)]"
+            >
+              <Database className="w-4 h-4" />
+              CREATE NATIVE SQLITE SAFETY COPY
+            </button>
+          )}
         </div>
 
         {/* Restore Backup */}

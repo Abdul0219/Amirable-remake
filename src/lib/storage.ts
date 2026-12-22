@@ -1,6 +1,7 @@
 import Papa from 'papaparse';
 import { useSyncStore } from '../store/syncStore';
 import { RoomCategory, RolePermissions } from '../types';
+import { SaveQueue } from './saveQueue.ts';
 
 const STORAGE_PREFIX = 'AmirableHM_';
 
@@ -32,7 +33,14 @@ async function getInvoke(): Promise<(cmd: string, args?: Record<string, unknown>
 
 // --- Async load/save via Tauri SQLite backend ---
 
-let _stateCache: Record<string, any> | null = null;
+const _saveQueue = new SaveQueue<Record<string, any>>({
+  send: async (full) => {
+    const invoke = await getInvoke();
+    await invoke('save_state', { data: JSON.stringify(full) });
+  },
+  onSaved: (ts) => useSyncStore.getState().markSaved(ts),
+  onError: (msg) => useSyncStore.getState().markSaveError(msg),
+});
 
 /** Load ALL state from the Tauri SQLite backend (called once on mount). */
 export async function loadAllFromBackend(): Promise<Record<string, any> | null> {
@@ -40,46 +48,49 @@ export async function loadAllFromBackend(): Promise<Record<string, any> | null> 
   try {
     const invoke = await getInvoke();
     const json = await invoke('load_state') as string;
-    _stateCache = JSON.parse(json);
-    return _stateCache;
+    const parsed = JSON.parse(json) as Record<string, any>;
+    // Seed the queue cache so subsequent saves preserve every loaded key
+    _saveQueue.seed(parsed);
+    return parsed;
   } catch (e) {
     console.error('Failed to load state from Tauri backend', e);
     return null;
   }
 }
 
-/** Queue a save to the Tauri SQLite backend. Uses debouncing via microtask. */
-let _pendingSave: Record<string, any> | null = null;
-let _saveScheduled = false;
-
+/** Queue a save to the Tauri SQLite backend with debounce + retry backoff. */
 function queueSave(key: string, data: any): void {
   if (!isTauri()) return;
-  if (!_pendingSave) _pendingSave = {};
-  _pendingSave[key] = data;
-  if (!_saveScheduled) {
-    _saveScheduled = true;
-    // Flush on next microtask — useEffect triggers many saves in one tick
-    Promise.resolve().then(() => flushSave());
+  _saveQueue.enqueue(key, data);
+}
+
+/**
+ * Atomically replace the entire persisted state (used by backup restore).
+ * Writes every key to localStorage in browser mode and performs a single
+ * transactional save_state call in Tauri mode.
+ */
+export async function replaceAllState(full: Record<string, unknown>): Promise<void> {
+  for (const [key, value] of Object.entries(full)) {
+    try {
+      localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+    } catch (e) {
+      console.error('Failed to write ' + key + ' to local storage', e);
+    }
+  }
+  if (isTauri()) {
+    await _saveQueue.replaceAll(full);
+  } else {
+    useSyncStore.getState().markSaved(Date.now());
   }
 }
 
-async function flushSave(): Promise<void> {
-  _saveScheduled = false;
-  if (!_pendingSave) return;
-  const batch = { ..._pendingSave };
-  _pendingSave = null;
-  try {
-    // Merge with cache to preserve keys not in this batch
-    const full = _stateCache ? { ..._stateCache, ...batch } : batch;
-    const invoke = await getInvoke();
-    await invoke('save_state', { data: JSON.stringify(full) });
-    _stateCache = full;
-    useSyncStore.getState().markSaved(Date.now());
-  } catch (e) {
-    console.error('Failed to save state batch to Tauri backend', e);
-    useSyncStore.getState().markSaveError('Could not write to the SQLite database.');
-  }
+/** Invoke a native Tauri command (no-op null in browser mode). */
+export async function invokeNative<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
+  if (!isTauri()) return null;
+  const invoke = await getInvoke();
+  return invoke(cmd, args) as Promise<T>;
 }
+
 
 // --- Original localStorage functions (unchanged, used for browser mode and initial state) ---
 
