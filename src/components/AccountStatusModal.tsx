@@ -1,9 +1,9 @@
-﻿import React, { useRef, useState } from 'react';
-import { X, Printer, Download, FileText, CheckCircle2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { X, Printer, Download, FileText } from 'lucide-react';
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
-import { Folio, Guest, Room } from '../types';
-import { formatCurrency } from '../lib/storage';
+import { Room } from '../types';
+import { formatCurrency, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useModalA11y } from '../lib/useModalA11y';
 
@@ -29,13 +29,14 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
   const charges = allCharges.filter(c => c.folio_id === folio?.id);
   const payments = allPayments.filter(p => p.folio_id === folio?.id);
 
-  const roomChargeTotal = folio.rate_per_night * folio.nights;
-  const discountAmt = folio.discount_amount || 0;
-
-  const extraChargesTotal = charges.reduce((sum, c) => sum + c.amount, 0);
-  const totalCharges = roomChargeTotal - discountAmt + extraChargesTotal;
-  const totalPayments = payments.reduce((sum, p) => sum + p.amount, 0);
-  const balance = totalCharges - totalPayments;
+  const rebill = folio ? rebillFolio(folio, charges, payments, todayStr()) : null;
+  const roomChargeTotal = rebill ? rebill.roomCharge : 0;
+  const actualNights = rebill ? rebill.nights : (folio?.nights || 0);
+  const discountAmt = rebill ? rebill.discountAmount : 0;
+  const extraChargesTotal = rebill ? rebill.extraCharges : 0;
+  const totalCharges = rebill ? rebill.totalCharges : 0;
+  const totalPayments = rebill ? rebill.totalPaid : 0;
+  const balance = rebill ? rebill.balance : 0;
 
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -85,7 +86,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
             <div><strong>FOLIO NO:</strong> #${folio.folio_number}</div>
             <div><strong>ROOM:</strong> ${room.room_number}</div>
             <div><strong>RATE / NIGHT:</strong> ${formatCurrency(folio.rate_per_night)}</div>
-            <div><strong>CHECK-IN / OUT:</strong> ${folio.arrival_date} &rarr; ${folio.departure_date} (${folio.nights} nights)</div>
+            <div><strong>CHECK-IN / OUT:</strong> ${folio.arrival_date} &rarr; ${folio.departure_date} (${actualNights} nights)</div>
             <div><strong>BILL TO:</strong> ${folio.bill_to || 'Self'}</div>
           </div>
         </div>
@@ -103,7 +104,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
           <tbody>
             <tr>
               <td style="border: 1px solid #cccccc; padding: 6px 8px;">${folio.arrival_date}</td>
-              <td style="border: 1px solid #cccccc; padding: 6px 8px;">ACCOMMODATION (${folio.nights} nights @ ${formatCurrency(folio.rate_per_night)})</td>
+              <td style="border: 1px solid #cccccc; padding: 6px 8px;">ACCOMMODATION (${actualNights} nights @ ${formatCurrency(folio.rate_per_night)})</td>
               <td style="border: 1px solid #cccccc; padding: 6px 8px;">ROOM</td>
               <td style="border: 1px solid #cccccc; padding: 6px 8px; text-align: right;">${formatCurrency(roomChargeTotal)}</td>
             </tr>
@@ -255,7 +256,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
               <tbody>
                 <tr>
                   <td className="border border-gray-300 p-2">{folio.arrival_date}</td>
-                  <td className="border border-gray-300 p-2">ACCOMMODATION ({folio.nights} nights @ {formatCurrency(folio.rate_per_night)})</td>
+                  <td className="border border-gray-300 p-2">ACCOMMODATION ({actualNights} nights @ {formatCurrency(folio.rate_per_night)})</td>
                   <td className="border border-gray-300 p-2">ROOM</td>
                   <td className="border border-gray-300 p-2 text-right">{formatCurrency(roomChargeTotal)}</td>
                 </tr>

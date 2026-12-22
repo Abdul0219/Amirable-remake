@@ -1,6 +1,5 @@
-﻿import React, { useState } from 'react';
-import { BookOpen, Plus, CheckCircle2 } from 'lucide-react';
-import { ChartOfAccount, GLTransaction } from '../types';
+import React, { useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import { formatCurrency, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';

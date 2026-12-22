@@ -1,27 +1,5 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
-import {
-  UserPlus,
-  Banknote,
-  FileCheck,
-  Building2,
-  UserCog,
-  Users,
-  BarChart,
-  Calendar,
-  LogOut,
-  BedDouble,
-  PieChart,
-  LayoutGrid,
-  Settings,
-  Shield,
-  FileText,
-  Database,
-  HelpCircle,
-  Clock,
-  KeyRound,
-  Palette
-} from 'lucide-react';
-import { AMIRABLE_LOGO_URL } from '../assets/logoBase64';
+import React, { useEffect, useRef, useState } from 'react';
+import { UserPlus, Banknote, FileCheck, Building2, UserCog, Users, BarChart, Calendar, LogOut, BedDouble, PieChart, LayoutGrid, Shield, KeyRound, Palette } from 'lucide-react';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';

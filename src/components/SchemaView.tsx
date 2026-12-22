@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { Database, Terminal, CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Database, Terminal } from 'lucide-react';
 
 export const SchemaView: React.FC = () => {
   const [query, setQuery] = useState('SELECT * FROM rooms WHERE status = "OCCUPIED";');

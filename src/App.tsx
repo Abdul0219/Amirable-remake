@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useDataStore } from './store/dataStore';
 import { useAuthStore } from './store/authStore';
@@ -7,10 +7,8 @@ import {
   Room, RoomCategory, Guest, Folio, FolioCharge, Payment,
   MenuItem, Reservation, User, Company, SystemSettings, PayrollRecord
 } from './types';
-import {
-  saveJSON, saveRolePermissions, loadAllFromBackend, isTauri,
-  loadJSON, todayStr, formatCurrency
-} from './lib/storage';
+import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, todayStr, formatCurrency, rebillFolio } from './lib/storage';
+import { addBillToCalendar } from './lib/calendar';
 
 import { Header } from './components/Header';
 import { WhitneyBoard } from './components/WhitneyBoard';
@@ -97,7 +95,6 @@ export default function App() {
   const categories = useDataStore(s => s.categories);
   const settings = useDataStore(s => s.settings);
   const users = useDataStore(s => s.users);
-  const rolePermissions = useDataStore(s => s.rolePermissions);
   const companies = useDataStore(s => s.companies);
   const accounts = useDataStore(s => s.accounts);
   const reservations = useDataStore(s => s.reservations);
@@ -114,13 +111,9 @@ export default function App() {
   const setIsNewCheckIn = useUIStore(s => s.setIsNewCheckIn);
   const closeModal = useUIStore(s => s.closeModal);
 
-  const login = useAuthStore(s => s.login);
-  const logout = useAuthStore(s => s.logout);
   const setIsAuthenticated = useAuthStore(s => s.setIsAuthenticated);
   const setCurrentUser = useAuthStore(s => s.setCurrentUser);
-  const setShowChangePassPrompt = useAuthStore(s => s.setShowChangePassPrompt);
   const setIsFirstRun = useAuthStore(s => s.setIsFirstRun);
-  const updateCurrentUser = useAuthStore(s => s.updateCurrentUser);
 
   const ds = useDataStore.getState;
 
@@ -152,6 +145,20 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Auto-logout: clear auth state when the app window is closed
+  useEffect(() => {
+    const clearAuthOnClose = () => {
+      const STORAGE_PREFIX = 'AmirableHM_';
+      localStorage.setItem(STORAGE_PREFIX + 'isAuthenticated', JSON.stringify(false));
+      localStorage.setItem(STORAGE_PREFIX + 'currentUser', JSON.stringify(null));
+      useAuthStore.getState().setIsAuthenticated(false);
+      useAuthStore.getState().setCurrentUser(null);
+    };
+
+    window.addEventListener('beforeunload', clearAuthOnClose);
+    return () => window.removeEventListener('beforeunload', clearAuthOnClose);
+  }, []);
+
   // Tauri: initial load from SQLite on mount
   useEffect(() => {
     if (!isTauri()) return;
@@ -178,13 +185,6 @@ export default function App() {
       if (data.currentUser) authStore.setCurrentUser(data.currentUser as any);
     });
   }, []);
-
-  const hasPermission = (perm: string): boolean => {
-    if (!currentUser) return false;
-    if (currentUser.role === 'Admin') return true;
-    const perms = rolePermissions[currentUser.role];
-    return perms ? perms.includes(perm) : false;
-  };
 
   const handleCompleteFirstTimeSetup = (payload: { adminUser: User; settings: SystemSettings; seedSampleData: boolean }) => {
     const d = useDataStore.getState();
@@ -230,33 +230,6 @@ export default function App() {
     }
 
     showToast('System initial setup complete! Please log in.', 'success');
-  };
-
-  const handleLoginSuccess = (user: User) => {
-    login(user);
-    if (user.mustChangePassword) {
-      setShowChangePassPrompt(true);
-    }
-  };
-
-  const handleLogout = async () => {
-    const confirmed = await requestConfirm(
-      'Sign out of Amirable HM?',
-      'Your locally stored hotel data will remain on this computer. You can sign back in at any time.',
-      { confirmLabel: 'Sign out', tone: 'danger' }
-    );
-    if (!confirmed) return;
-    logout();
-    setCurrentPage('whitney-board');
-  };
-
-  const handleChangePasswordSubmit = (userId: number, newPass: string) => {
-    const d = useDataStore.getState();
-    const updated = d.users.map(u => u.id === userId ? { ...u, password: newPass, mustChangePassword: false } : u);
-    d.setUsers(updated);
-    setShowChangePassPrompt(false);
-    updateCurrentUser({ password: newPass, mustChangePassword: false });
-    showToast('Password updated successfully!', 'success');
   };
 
   const handleRoomClick = (room: Room) => {
@@ -353,7 +326,13 @@ export default function App() {
       });
     }
 
-    d.updateFolio(folioId, { status: 'CHECKED_OUT', balance: Math.max(0, folio.balance - collectingAmt) });
+    const rebill = rebillFolio(
+      folio,
+      d.charges.filter(c => c.folio_id === folio.id),
+      d.payments.filter(c => c.folio_id === folio.id),
+      todayStr()
+    );
+    d.updateFolio(folioId, { status: 'CHECKED_OUT', balance: Math.max(0, rebill.balance - collectingAmt) });
 
     if (newRoomId) {
       d.updateRoom(roomId, { status: 'VACANT_DIRTY' });
@@ -390,7 +369,13 @@ export default function App() {
       posted_at: todayStr()
     });
 
-    d.updateFolio(folioId, { balance: Math.max(0, (folio.balance || 0) - collectingAmt) });
+    const rebill = rebillFolio(
+      folio,
+      d.charges.filter(c => c.folio_id === folio.id),
+      d.payments.filter(c => c.folio_id === folio.id),
+      todayStr()
+    );
+    d.updateFolio(folioId, { balance: Math.max(0, rebill.balance - collectingAmt) });
 
     const targetRoom = d.rooms.find(r => r.id === roomId);
     showToast(
@@ -453,6 +438,12 @@ export default function App() {
       `Night Audit Complete: Posted ${formatCurrency(totalPosted)} across ${count} rooms${skipped > 0 ? ` (${skipped} already posted for this date)` : ''}.`,
       'success'
     );
+
+    addBillToCalendar({
+      title: `Night Audit — ${auditDate} (${formatCurrency(totalPosted)})`,
+      description: `Night Audit for ${auditDate}\nTotal posted: ${formatCurrency(totalPosted)}\nRooms charged: ${count}${skipped > 0 ? `\nSkipped (already posted): ${skipped}` : ''}`,
+      date: auditDate
+    });
   };
 
   if (isFirstRun) {
@@ -511,6 +502,14 @@ export default function App() {
               d.updateFolio(targetFolio.id, { balance: (targetFolio.balance || 0) + Number(chg.amount || 0) });
             }
             showToast('Charge added to folio.', 'success');
+
+            const room = rooms.find(r => r.id === targetFolio?.room_id);
+            const roomNum = room?.room_number || '?';
+            addBillToCalendar({
+              title: `${chg.description} — Room ${roomNum} (${formatCurrency(Number(chg.amount))})`,
+              description: `Room: ${roomNum}\nCharge: ${chg.description}\nAmount: ${formatCurrency(Number(chg.amount))}\nDate: ${chg.posted_at || todayStr()}`,
+              date: chg.posted_at || todayStr()
+            });
           }}
             onRemoveCharge={(cid) => {
               useDataStore.getState().removeCharge(cid);
@@ -865,6 +864,16 @@ export default function App() {
                 });
                 d.updateFolio(folio.id, { balance: (folio.balance || 0) + Number(amt) });
                 showToast('Bill charge added to guest folio.', 'success');
+
+                const guest = d.guests.find(g => g.id === folio.guest_id);
+                const guestName = guest ? `${guest.firstname} ${guest.surname}` : 'Guest';
+                const room = rooms.find(r => r.id === rid);
+                const roomNum = room?.room_number || '?';
+                addBillToCalendar({
+                  title: `Bill: ${desc.trim()} — Room ${roomNum} (${formatCurrency(Number(amt))})`,
+                  description: `Guest: ${guestName}\nRoom: ${roomNum}\nFolio: #${folio.folio_number}\nCharge: ${desc.trim()}\nAmount: ${formatCurrency(Number(amt))}\nDate: ${todayStr()}`,
+                  date: todayStr()
+                });
               }
             }
           }}

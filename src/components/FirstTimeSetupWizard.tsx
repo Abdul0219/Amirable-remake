@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { Shield, Building2, Percent, CheckCircle2, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Shield, Building2, CheckCircle2, Sparkles } from 'lucide-react';
 import { User, SystemSettings } from '../types';
 import { useUIStore } from '../store/uiStore';
 

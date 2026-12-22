@@ -1,16 +1,8 @@
-﻿import React, { useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { X, Search, Calculator, CheckCircle2, User, CreditCard, FileText, ArrowRightLeft, LogOut, Edit3, DollarSign } from 'lucide-react';
 import { Room } from '../types';
 import { SettleBillModal } from './SettleBillModal';
-import {
-  formatCurrency,
-  getDesignations,
-  getSexOptions,
-  getNationalities,
-  getBillToOptions,
-  calcFolioBalance,
-  todayStr
-} from '../lib/storage';
+import { formatCurrency, getDesignations, getSexOptions, getNationalities, getBillToOptions, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
 import { useModalA11y } from '../lib/useModalA11y';
@@ -53,6 +45,12 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
   const category = categories.find(c => c.id === room.category_id);
   const folio = folios.find(f => f.room_id === room.id && f.status === 'ACTIVE') ?? null;
   const guest = folio ? guests.find(g => g.id === folio.guest_id) ?? null : null;
+
+  const folioCharges = folio ? charges.filter(c => c.folio_id === folio.id) : [];
+  const folioPayments = folio ? payments.filter(p => p.folio_id === folio.id) : [];
+  const folioRebill = folio ? rebillFolio(folio, folioCharges, folioPayments) : null;
+  const nightsStayed = folioRebill ? folioRebill.nights : (folio?.nights || 0);
+  const outstandingBalance = folioRebill ? folioRebill.balance : (folio?.balance || 0);
 
   const designations = getDesignations();
   const sexOptions = getSexOptions();
@@ -325,7 +323,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                     </div>
                     <div className="flex justify-between py-1 border-b border-gray-100">
                       <span className="text-gray-500">Nights Stayed:</span>
-                      <span>{folio.nights} night(s)</span>
+                      <span>{nightsStayed} night(s)</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-gray-100">
                       <span className="text-gray-500">Bill To:</span>
@@ -333,8 +331,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                     </div>
                     <div className="flex justify-between py-2 border-t-2 border-[color:var(--gold)] text-sm font-bold bg-[color:var(--surface-cream)] px-2 rounded">
                       <span className="text-[color:var(--brand)]">Outstanding Balance:</span>
-                      <span className={folio.balance > 0 ? 'text-[color:var(--red)]' : 'text-[color:var(--green)]'}>
-                        {formatCurrency(folio.balance)}
+                      <span className={outstandingBalance > 0 ? 'text-[color:var(--red)]' : 'text-[color:var(--green)]'}>
+                        {formatCurrency(outstandingBalance)}
                       </span>
                     </div>
                   </div>

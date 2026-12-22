@@ -1,7 +1,7 @@
-﻿import React, { useState } from 'react';
-import { X, DollarSign, CheckCircle2, CreditCard, Receipt, AlertCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, DollarSign, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Room, Guest, Folio } from '../types';
-import { formatCurrency, getPaymentMethods, todayStr } from '../lib/storage';
+import { formatCurrency, getPaymentMethods, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
 
@@ -35,14 +35,11 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
 
   const paymentMethods = getPaymentMethods();
 
-  const roomChargeTotal = folio.rate_per_night * folio.nights;
-  const discountAmt = folio.discount_amount || 0;
-  const extraChargesTotal = folioCharges.reduce((sum, c) => sum + c.amount, 0);
-
-  const grandTotal = roomChargeTotal - discountAmt + extraChargesTotal;
-  const totalPaid = folioPayments.reduce((sum, p) => sum + p.amount, 0);
-  const currentBalance = Math.max(0, grandTotal - totalPaid);
-
+  const rebill = rebillFolio(folio, folioCharges, folioPayments, todayStr());
+  const grandTotal = rebill.totalCharges;
+  const actualNights = rebill.nights;
+  const totalPaid = rebill.totalPaid;
+  const currentBalance = Math.max(0, rebill.balance);
   const [collectingAmt, setCollectingAmt] = useState<number | string>(currentBalance);
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [currency, setCurrency] = useState('NAIRA');
@@ -109,7 +106,7 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
               Room {room.room_number} — {guest.designation} {guest.firstname} {guest.surname}
             </div>
             <div className="text-[11px] text-slate-600 font-medium">
-              Folio #{folio.folio_number} | Stay: {folio.arrival_date} â†’ {folio.departure_date} ({folio.nights} nights)
+              Folio #{folio.folio_number} | Stay: {folio.arrival_date} â†’ {folio.departure_date} ({actualNights} nights)
             </div>
           </div>
           <span className="px-2.5 py-1 rounded font-bold text-[10px] bg-[color:var(--green)] text-white shadow-xs uppercase">

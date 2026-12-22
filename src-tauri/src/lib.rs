@@ -1,6 +1,8 @@
 mod db;
 
 use db::Database;
+use std::fs;
+use std::path::PathBuf;
 use tauri::Manager;
 
 #[tauri::command]
@@ -16,6 +18,36 @@ fn save_state(state: tauri::State<Database>, data: String) -> Result<(), String>
 #[tauri::command]
 fn clear_state(state: tauri::State<Database>) -> Result<(), String> {
     state.clear().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn add_to_calendar(ics_content: String) -> Result<(), String> {
+    let temp_dir = std::env::temp_dir();
+    let file_name = format!("amirable_bill_{}.ics", std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis());
+    let ics_path: PathBuf = temp_dir.join(&file_name);
+
+    fs::write(&ics_path, &ics_content)
+        .map_err(|e| format!("Failed to write ICS file: {}", e))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+        Command::new("cmd")
+            .args(["/C", "start", "", ics_path.to_str().unwrap_or("")])
+            .spawn()
+            .map_err(|e| format!("Failed to open calendar: {}", e))?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        open::that(&ics_path)
+            .map_err(|e| format!("Failed to open calendar: {}", e))?;
+    }
+
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -42,6 +74,7 @@ pub fn run() {
             load_state,
             save_state,
             clear_state,
+            add_to_calendar,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

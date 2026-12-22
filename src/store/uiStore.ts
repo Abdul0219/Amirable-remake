@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { Room } from '../types';
 
-export const THEMES = [
+const THEMES = [
   { id: 'classic', name: 'Classic Navy' },
   { id: 'emerald', name: 'Emerald' },
   { id: 'royal', name: 'Royal Purple' },

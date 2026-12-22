@@ -1,26 +1,6 @@
 import Papa from 'papaparse';
 import { useSyncStore } from '../store/syncStore';
-import {
-  Room,
-  RoomCategory,
-  Guest,
-  Folio,
-  FolioCharge,
-  Payment,
-  ChartOfAccount,
-  GLTransaction,
-  Reservation,
-  MenuItem,
-  StockItem,
-  StockMovement,
-  Employee,
-  User,
-  Company,
-  CityLedgerEntry,
-  CleaningLog,
-  SystemSettings,
-  RolePermissions
-} from '../types';
+import { RoomCategory, RolePermissions } from '../types';
 
 const STORAGE_PREFIX = 'AmirableHM_';
 
@@ -72,7 +52,7 @@ export async function loadAllFromBackend(): Promise<Record<string, any> | null> 
 let _pendingSave: Record<string, any> | null = null;
 let _saveScheduled = false;
 
-export function queueSave(key: string, data: any): void {
+function queueSave(key: string, data: any): void {
   if (!isTauri()) return;
   if (!_pendingSave) _pendingSave = {};
   _pendingSave[key] = data;
@@ -139,11 +119,6 @@ export function getCategories(): RoomCategory[] {
   ]);
 }
 
-export function getRoomTypes(): string[] {
-  const d = loadJSON<any[]>('roomTypes', []);
-  return d.map(item => (typeof item === 'string' ? item : item.name || ''));
-}
-
 export function getNationalities(): string[] {
   const d = loadJSON<any[]>('nationalities', ['NIGERIAN', 'AMERICAN', 'BRITISH', 'GHANAIAN', 'INDIAN', 'OTHER']);
   return d.map(item => (typeof item === 'string' ? item : item.name || ''));
@@ -199,15 +174,6 @@ export function getRoles(): string[] {
   return d.map(item => (typeof item === 'string' ? item : item.name || ''));
 }
 
-export function getChartAccounts(): ChartOfAccount[] {
-  return loadJSON<ChartOfAccount[]>('chartAccounts', [
-    { code: '1203', name: 'Cash-in-hand', type: 'ASSET' },
-    { code: '1204', name: 'Bank Account', type: 'ASSET' },
-    { code: '1205', name: 'POS Receivable', type: 'ASSET' },
-    { code: '4101', name: 'Room Revenue', type: 'REVENUE' }
-  ]);
-}
-
 export const DEFAULT_PERMISSIONS_MATRIX: RolePermissions = {
   Admin: [
     'whitney-board', 'checkout-page', 'guest-list', 'guest-checks', 'company-payments', 'account-status',
@@ -245,35 +211,15 @@ export function saveRolePermissions(perms: RolePermissions): void {
   saveJSON('rolePermissions', perms);
 }
 
-// Single Source of Truth for Balance Calculations
-export function calcFolioBalance(folio: Folio, charges: FolioCharge[], payments: Payment[]): number {
-  if (!folio) return 0;
-  const roomCharge = (folio.rate_per_night || 0) * (folio.nights || 1);
-  const disc = folio.discount_amount || 0;
-
-  // Room-type charges (posted by the night audit) are already represented by the
-  // base room charge (rate_per_night * nights), so exclude them to avoid double counting.
-  const folioChargesList = charges.filter(c => c.folio_id === folio.id && c.charge_type !== 'ROOM');
-  const extraCharges = folioChargesList.reduce((acc, c) => acc + (c.amount || 0), 0);
-
-  const folioPaymentsList = payments.filter(p => p.folio_id === folio.id);
-  const totalPaid = folioPaymentsList.reduce((acc, p) => acc + (p.amount || 0), 0);
-
-  return roomCharge - disc + extraCharges - totalPaid;
-}
-
-export function todayStr(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = ('0' + (d.getMonth() + 1)).slice(-2);
-  const dd = ('0' + d.getDate()).slice(-2);
-  return `${y}-${m}-${dd}`;
-}
-
-export function formatCurrency(amount: number): string {
-  if (amount === undefined || amount === null || isNaN(amount)) return '₦0.00';
-  return '₦' + amount.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+// --- Billing calculations (pure functions, exported here for existing imports) ---
+export {
+  calcNightsBetween,
+  rebillFolio,
+  calcFolioBalance,
+  todayStr,
+  formatCurrency
+} from './billing.ts';
+export type { FolioRebill } from './billing.ts';
 
 // CSV Helpers
 export function exportToCSV(filename: string, rows: any[]): void {

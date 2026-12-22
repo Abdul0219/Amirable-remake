@@ -1,7 +1,6 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Building2, CheckCircle2, DollarSign, Receipt, X } from 'lucide-react';
-import { Company } from '../types';
-import { formatCurrency, getPaymentMethods, todayStr } from '../lib/storage';
+import { formatCurrency, getPaymentMethods } from '../lib/storage';
 import { AccountStatusModal } from './AccountStatusModal';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';

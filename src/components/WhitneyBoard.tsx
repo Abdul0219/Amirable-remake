@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Bed, User, AlertCircle, PlusCircle, Sparkles } from 'lucide-react';
+import { Search, Bed, User, AlertCircle, PlusCircle } from 'lucide-react';
 import { Room } from '../types';
 import { formatCurrency } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';

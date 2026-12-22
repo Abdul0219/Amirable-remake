@@ -1,6 +1,6 @@
-﻿import React, { useState } from 'react';
-import { LogOut, Plus, Trash2, CheckCircle2, Building, DollarSign, CreditCard, FileText } from 'lucide-react';
-import { formatCurrency, getPaymentMethods, calcFolioBalance, todayStr } from '../lib/storage';
+import React, { useState } from 'react';
+import { LogOut, Plus, Trash2, CheckCircle2, Building, DollarSign, FileText } from 'lucide-react';
+import { formatCurrency, getPaymentMethods, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
 
@@ -53,17 +53,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const activeCharges = activeFolio ? charges.filter(c => c.folio_id === activeFolio.id) : [];
   const activePayments = activeFolio ? payments.filter(p => p.folio_id === activeFolio.id) : [];
 
-  const roomChargesTotal = activeFolio ? activeFolio.rate_per_night * activeFolio.nights : 0;
-  const discountAmt = activeFolio?.discount_amount || 0;
-  // Room-type charges (night audit posts) are already included in roomChargesTotal,
-  // so exclude them here to avoid double counting.
-  const extraChargesTotal = activeCharges
-    .filter(c => c.charge_type !== 'ROOM')
-    .reduce((acc, c) => acc + c.amount, 0);
+  const rebill = activeFolio
+    ? rebillFolio(activeFolio, activeCharges, activePayments, todayStr())
+    : null;
 
-  const grandTotal = roomChargesTotal - discountAmt + extraChargesTotal;
-  const totalPaid = activePayments.reduce((acc, p) => acc + p.amount, 0);
-  const outstanding = grandTotal - totalPaid;
+  const roomChargesTotal = rebill ? rebill.roomCharge : 0;
+  const actualNights = rebill ? rebill.nights : (activeFolio?.nights || 0);
+  const discountAmt = rebill ? rebill.discountAmount : 0;
+  const extraChargesTotal = rebill ? rebill.extraCharges : 0;
+
+  const grandTotal = rebill ? rebill.totalCharges : 0;
+  const totalPaid = rebill ? rebill.totalPaid : 0;
+  const outstanding = rebill ? rebill.balance : 0;
 
   const handleAddExtraCharge = () => {
     if (!activeFolio) return;
@@ -149,12 +150,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             if (id) {
               const f = folios.find(fl => fl.room_id === id && fl.status === 'ACTIVE');
               if (f) {
-                const roomChg = f.rate_per_night * f.nights;
-                const extra = charges
-                  .filter(c => c.folio_id === f.id && c.charge_type !== 'ROOM')
-                  .reduce((s, c) => s + c.amount, 0);
-                const pmts = payments.filter(p => p.folio_id === f.id).reduce((s, p) => s + p.amount, 0);
-                const bal = roomChg - (f.discount_amount || 0) + extra - pmts;
+                const c = charges.filter(ch => ch.folio_id === f.id);
+                const p = payments.filter(pm => pm.folio_id === f.id);
+                const bal = rebillFolio(f, c, p, todayStr()).balance;
                 setCollectingAmt(bal > 0 ? bal : 0);
               }
             }
@@ -298,7 +296,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             {/* Financial Summary */}
             <div className="bg-[color:var(--surface-cream)] p-4 rounded border border-[color:var(--gold)] space-y-2 text-xs font-serif">
               <div className="flex justify-between">
-                <span>Room Accommodation ({activeFolio.nights} nights):</span>
+                <span>Room Accommodation ({actualNights} nights):</span>
                 <span>{formatCurrency(roomChargesTotal)}</span>
               </div>
               {discountAmt > 0 && (

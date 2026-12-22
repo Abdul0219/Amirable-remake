@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { Calendar, Plus, CheckCircle2, UserCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calendar, UserCheck } from 'lucide-react';
 import { Reservation } from '../types';
 import { todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';

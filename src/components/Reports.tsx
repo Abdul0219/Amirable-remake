@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import {
   BarChart as ReBarChart,
   Bar,
@@ -11,7 +11,7 @@ import {
   Cell,
   Legend
 } from 'recharts';
-import { BarChart, Calendar, PieChart, TrendingUp, DollarSign } from 'lucide-react';
+import { BarChart, Calendar, PieChart } from 'lucide-react';
 import { formatCurrency, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 

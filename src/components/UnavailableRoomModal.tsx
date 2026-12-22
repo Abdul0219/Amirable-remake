@@ -1,5 +1,5 @@
-﻿import React, { useRef } from 'react';
-import { X, Wrench, Sparkles, AlertTriangle, CheckCircle2, BedDouble } from 'lucide-react';
+import React, { useRef } from 'react';
+import { X, Wrench, Sparkles, AlertTriangle, BedDouble } from 'lucide-react';
 import { Room } from '../types';
 import { formatCurrency } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';

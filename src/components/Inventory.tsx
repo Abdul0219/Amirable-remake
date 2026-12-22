@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { Package, Plus, ArrowUpRight, ArrowDownLeft, AlertTriangle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Package, AlertTriangle } from 'lucide-react';
 import { StockItem } from '../types';
 import { formatCurrency, getStockCategories, getDepartments, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';

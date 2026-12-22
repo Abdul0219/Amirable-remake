@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { ShoppingBag, Plus, Trash2, CheckCircle2, User } from 'lucide-react';
+import React, { useState } from 'react';
+import { ShoppingBag, Trash2, CheckCircle2 } from 'lucide-react';
 import { MenuItem } from '../types';
 import { formatCurrency, getPOSCategories, getPaymentMethods } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';

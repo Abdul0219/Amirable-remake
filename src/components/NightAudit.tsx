@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { Moon, Play, CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Moon, Play } from 'lucide-react';
 import { formatCurrency, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 

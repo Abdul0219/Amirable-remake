@@ -1,43 +1,7 @@
-﻿import React, { useState } from 'react';
-import {
-  Settings,
-  Shield,
-  UserCheck,
-  Database,
-  Download,
-  Upload,
-  RefreshCw,
-  Plus,
-  Trash2,
-  Lock,
-  RotateCcw,
-  AlertTriangle,
-  FileSpreadsheet
-} from 'lucide-react';
-import {
-  SystemSettings,
-  RolePermissions,
-  RoomCategory
-} from '../types';
-import {
-  saveJSON,
-  saveRolePermissions,
-  DEFAULT_PERMISSIONS_MATRIX,
-  getCategories,
-  getNationalities,
-  getDesignations,
-  getDepartments,
-  getPOSCategories,
-  getStockCategories,
-  getPaymentMethods,
-  getPaymentDetails,
-  getBillToOptions,
-  getSexOptions,
-  getCleaningItems,
-  getRoles,
-  exportToCSV,
-  todayStr
-} from '../lib/storage';
+import React, { useState } from 'react';
+import { Settings, Shield, UserCheck, Database, Download, Upload, Plus, Trash2, RotateCcw, AlertTriangle, FileSpreadsheet } from 'lucide-react';
+import { RolePermissions } from '../types';
+import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationalities, getDesignations, getDepartments, getPOSCategories, getStockCategories, getPaymentMethods, getPaymentDetails, getBillToOptions, getSexOptions, getCleaningItems, getRoles, exportToCSV, todayStr } from '../lib/storage';
 import { requestConfirm, requestPrompt } from '../lib/dialogs';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';

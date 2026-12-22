@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { KeyRound, Shield, AlertCircle, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 
