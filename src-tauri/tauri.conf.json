@@ -28,6 +28,10 @@
   "bundle": {
     "active": true,
     "targets": "nsis",
+    "publisher": "Amirable Hotel & Hospitality",
+    "shortDescription": "Offline-first hotel management system",
+    "longDescription": "Front desk, folios, POS, inventory, payroll and accounting for Amirable Hotel. Single-workstation offline Windows application.",
+    "copyright": "Copyright (c) 2026 Amirable Hotel & Hospitality",
     "resources": {
       "./target/release/WebView2Loader.dll": "WebView2Loader.dll"
     },
@@ -44,7 +48,10 @@
         "path": "./Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64/"
       },
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "startMenuFolder": "Amirable Hotel Management",
+        "languages": ["English"],
+        "compression": "lzma"
       }
     }
   }

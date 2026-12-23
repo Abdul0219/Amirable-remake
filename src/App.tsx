@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useDataStore } from './store/dataStore';
 import { useAuthStore } from './store/authStore';
@@ -17,29 +17,32 @@ import { dispatchAudit } from './lib/auditIO';
 
 import { Header } from './components/Header';
 import { WhitneyBoard } from './components/WhitneyBoard';
-import { GuestProfileModal } from './components/GuestProfileModal';
-import { AccountStatusModal } from './components/AccountStatusModal';
-import { CheckoutPage } from './components/CheckoutPage';
-import { GuestList } from './components/GuestList';
-import { GuestChecks } from './components/GuestChecks';
-import { CompanyPayments } from './components/CompanyPayments';
-import { RoomTransferPage } from './components/RoomTransferPage';
-import { Reports } from './components/Reports';
-import { RoomData } from './components/RoomData';
-import { Reservations } from './components/Reservations';
-import { NightAudit } from './components/NightAudit';
-import { GeneralLedger } from './components/GeneralLedger';
-import { POS } from './components/POS';
-import { Inventory } from './components/Inventory';
-import { Payroll } from './components/Payroll';
-import { Utilities } from './components/Utilities';
 import { DirtyRoomModal } from './components/DirtyRoomModal';
 import { UnavailableRoomModal } from './components/UnavailableRoomModal';
-import { SchemaView } from './components/SchemaView';
 import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { LoginModal } from './components/LoginModal';
 import { DialogHost } from './components/DialogHost';
 import { requestConfirm, requestPrompt } from './lib/dialogs';
+
+// Lazy-load heavy screens so the app shell starts fast; vendor libraries
+// (charts, PDF) are fetched only when their screens are opened.
+const GuestProfileModal = lazy(() => import('./components/GuestProfileModal').then(m => ({ default: m.GuestProfileModal })));
+const AccountStatusModal = lazy(() => import('./components/AccountStatusModal').then(m => ({ default: m.AccountStatusModal })));
+const CheckoutPage = lazy(() => import('./components/CheckoutPage').then(m => ({ default: m.CheckoutPage })));
+const GuestList = lazy(() => import('./components/GuestList').then(m => ({ default: m.GuestList })));
+const GuestChecks = lazy(() => import('./components/GuestChecks').then(m => ({ default: m.GuestChecks })));
+const CompanyPayments = lazy(() => import('./components/CompanyPayments').then(m => ({ default: m.CompanyPayments })));
+const RoomTransferPage = lazy(() => import('./components/RoomTransferPage').then(m => ({ default: m.RoomTransferPage })));
+const Reports = lazy(() => import('./components/Reports').then(m => ({ default: m.Reports })));
+const RoomData = lazy(() => import('./components/RoomData').then(m => ({ default: m.RoomData })));
+const Reservations = lazy(() => import('./components/Reservations').then(m => ({ default: m.Reservations })));
+const NightAudit = lazy(() => import('./components/NightAudit').then(m => ({ default: m.NightAudit })));
+const GeneralLedger = lazy(() => import('./components/GeneralLedger').then(m => ({ default: m.GeneralLedger })));
+const POS = lazy(() => import('./components/POS').then(m => ({ default: m.POS })));
+const Inventory = lazy(() => import('./components/Inventory').then(m => ({ default: m.Inventory })));
+const Payroll = lazy(() => import('./components/Payroll').then(m => ({ default: m.Payroll })));
+const Utilities = lazy(() => import('./components/Utilities').then(m => ({ default: m.Utilities })));
+const SchemaView = lazy(() => import('./components/SchemaView').then(m => ({ default: m.SchemaView })));
 
 const persistKeys: [string, () => any][] = [
   ['settings', () => useDataStore.getState().settings],
@@ -475,6 +478,7 @@ export default function App() {
   }
 
   return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading…</div>}>
     <div className="h-dvh min-h-screen bg-[color:var(--app-bg)] text-slate-800 flex flex-col font-sans">
       {toastMsg && (
           <div
@@ -964,5 +968,6 @@ export default function App() {
 
       <DialogHost />
     </div>
+    </Suspense>
   );
 }

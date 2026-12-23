@@ -1,5 +1,7 @@
 # Amirable HM — Deployment Policy (Phase 3 Decision)
 
+> For the step-by-step install, backup, restore, update and go-live checklist, see [ADMIN_RUNBOOK.md](ADMIN_RUNBOOK.md).
+
 ## Decision: single-workstation, offline, one property
 
 Amirable HM is deployed as a **single-workstation desktop application** on **one dedicated front-desk PC**, used by trusted staff of one property, with all data stored locally. This is an explicit architectural decision, not an accident of implementation.

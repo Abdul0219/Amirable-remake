@@ -1,7 +1,5 @@
 import React, { useRef, useState } from 'react';
 import { X, Printer, Download, FileText } from 'lucide-react';
-// @ts-ignore
-import html2pdf from 'html2pdf.js';
 import { Room } from '../types';
 import { formatCurrency, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
@@ -162,7 +160,8 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
         jsPDF: { unit: 'mm' as const, format: 'a4' as const, orientation: 'portrait' as const }
       };
 
-      const html2pdfFunc = (window as any).html2pdf || html2pdf;
+      // Load the heavy PDF library only when the user actually exports a PDF.
+      const html2pdfFunc = (window as any).html2pdf || (await import('html2pdf.js')).default;
       if (typeof html2pdfFunc === 'function') {
         await html2pdfFunc().set(opt).from(container).save();
       } else if (html2pdfFunc) {

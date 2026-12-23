@@ -6,6 +6,7 @@ import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationali
 import { requestConfirm, requestPrompt } from '../lib/dialogs';
 import { hashPassword, validatePasswordPolicy } from '../lib/crypto';
 import { validateBackup } from '../lib/backup';
+import { downloadAppLog } from '../lib/logger';
 import { buildCurrentBackup, createAutoBackupBeforeRestore, createNativeDbBackup, applyBackupSnapshot } from '../lib/backupIO';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
@@ -854,6 +855,15 @@ export const Utilities: React.FC<UtilitiesProps> = ({
               <li><strong>JSON Backup:</strong> Versioned full-database snapshot backup and restore via the Backup &amp; Restore page.</li>
               <li><strong>Single Workstation:</strong> Designed for one dedicated local PC. Do not place the database on a network share or run it on multiple machines.</li>
             </ul>
+            <div className="pt-2">
+              <button
+                onClick={downloadAppLog}
+                className="px-4 py-2 border border-[color:var(--border-beige-mid)] rounded font-semibold text-gray-700 hover:bg-[color:var(--surface-cream)] flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" />
+                Download Diagnostic Log
+              </button>
+            </div>
           </div>
         </div>
       </div>
