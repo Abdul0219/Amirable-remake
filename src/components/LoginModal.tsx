@@ -3,7 +3,7 @@ import { AlertCircle } from 'lucide-react';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { User } from '../types';
-import { hashPassword, verifyPassword, validatePasswordPolicy } from '../lib/crypto';
+import { hashPassword, verifyPassword, verifyLegacyPassword, isHashedPassword, validatePasswordPolicy } from '../lib/crypto';
 import { MAX_FAILED_ATTEMPTS, checkLockout, recordFailedAttempt, clearFailedAttempts } from '../lib/auth';
 
 export const LoginModal: React.FC = () => {
@@ -13,6 +13,7 @@ export const LoginModal: React.FC = () => {
   const showChangePassPrompt = useAuthStore(s => s.showChangePassPrompt);
   const login = useAuthStore(s => s.login);
   const updateCurrentUser = useAuthStore(s => s.updateCurrentUser);
+  const setCurrentUser = useAuthStore(s => s.setCurrentUser);
   const setShowChangePassPrompt = useAuthStore(s => s.setShowChangePassPrompt);
 
   const [username, setUsername] = useState('');
@@ -54,7 +55,16 @@ export const LoginModal: React.FC = () => {
         return;
       }
 
-      const ok = await verifyPassword(password, user.passwordHash);
+      const legacyUser = user as User & { password?: string };
+      let ok = await verifyPassword(password, user.passwordHash);
+      // Upgrade path: if the async legacy-password migration has not finished
+      // (or did not run), still accept an account that retains a plaintext
+      // `password` field by comparing against it directly, then hash it now.
+      let legacyUpgradeHash: string | null = null;
+      if (!ok && !isHashedPassword(user.passwordHash) && legacyUser.password && verifyLegacyPassword(password, legacyUser.password)) {
+        ok = true;
+        legacyUpgradeHash = await hashPassword(password);
+      }
       if (!ok) {
         const updates = recordFailedAttempt(user);
         const updated: User = { ...user, ...updates };
@@ -69,14 +79,24 @@ export const LoginModal: React.FC = () => {
         return;
       }
 
-      // Success: reset lockout and record login, persisting both.
-      const updated: User = { ...user, ...clearFailedAttempts(), lastLogin: new Date().toISOString() };
+      // Success: reset lockout, record login, and remove any legacy plaintext
+      // password while persisting the freshly derived hash.
+      const { password: _legacy, ...withoutLegacy } = legacyUser;
+      const updated: User = {
+        ...withoutLegacy,
+        passwordHash: legacyUpgradeHash ?? user.passwordHash,
+        mustChangePassword: legacyUpgradeHash ? true : !!user.mustChangePassword,
+        ...clearFailedAttempts(),
+        lastLogin: new Date().toISOString()
+      };
       const next = [...users];
       next[idx] = updated;
       setUsers(next);
       setPassword('');
       if (updated.mustChangePassword) {
-        updateCurrentUser(updated);
+        // currentUser is null on a fresh sign-in; updateCurrentUser would be a
+        // no-op, so set it explicitly before showing the password-change form.
+        setCurrentUser(updated);
         setShowChangePassPrompt(true);
       } else {
         login(updated);

@@ -31,5 +31,5 @@ export const useAuthStore = create<AuthState>((set) => ({
   setShowChangePassPrompt: (v) => set({ showChangePassPrompt: v }),
   login: (user) => set({ currentUser: user, isAuthenticated: true }),
   logout: () => set({ currentUser: null, isAuthenticated: false, showChangePassPrompt: false }),
-  updateCurrentUser: (partial) => set((s) => ({ currentUser: s.currentUser ? { ...s.currentUser, ...partial } : null })),
+  updateCurrentUser: (partial) => set((s) => ({ currentUser: { ...(s.currentUser as User), ...partial } as User })),
 }));

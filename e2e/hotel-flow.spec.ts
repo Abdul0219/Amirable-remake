@@ -172,3 +172,41 @@ test('night audit and UI actions are recorded in the audit log', async ({ page }
   expect(entries[0].actor).toBe(ADMIN_USER);
   expect(entries[0].ts).toBeTruthy();
 });
+
+test('legacy plaintext user A.Adam / 235711 can still sign in and is upgraded to a hash', async ({ page }) => {
+  await freshStart(page);
+  // Simulate state carried over from the old pre-hardening build: a plaintext
+  // password and setup already completed, before async migration has run.
+  await page.evaluate(() => {
+    localStorage.setItem('AmirableHM_firstRunCompleted', 'true');
+    localStorage.setItem('AmirableHM_users', JSON.stringify([{
+      id: 1,
+      username: 'A.Adam',
+      password: '235711',
+      fullname: 'System Administrator',
+      role: 'Admin',
+      status: 'Active',
+      failedAttempts: 0,
+      mustChangePassword: false,
+      createdAt: new Date().toISOString()
+    }]));
+  });
+  await page.reload();
+
+  // Case-insensitive username + legacy 6-digit password must be accepted
+  await signIn(page, 'A.adam', '235711');
+
+  // Legacy login forces a password change to a policy-compliant one
+  await expect(page.getByText('Security Notice: Set Your Password')).toBeVisible({ timeout: 15_000 });
+  await page.getByPlaceholder('At least 8 chars with letters and numbers').fill(ADMIN_PASS);
+  await page.getByPlaceholder('Confirm password').fill(ADMIN_PASS);
+  await page.getByRole('button', { name: /UPDATE PASSWORD & ENTER SYSTEM/ }).click();
+
+  await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible({ timeout: 15_000 });
+
+  // Persisted user now holds a salted PBKDF2 hash, no plaintext password
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_users') || '[]'));
+  expect(stored[0].passwordHash).toMatch(/^pbkdf2_sha256\$310000\$/);
+  expect(stored[0].password).toBeUndefined();
+  expect(stored[0].mustChangePassword).toBe(false);
+});
