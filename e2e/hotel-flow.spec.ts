@@ -1,0 +1,161 @@
+import { test, expect, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ADMIN_USER = 'e2eadmin';
+const ADMIN_PASS = 'Str0ngPass!23';
+const HOTEL_NAME = 'Amirable E2E Hotel';
+
+async function freshStart(page: Page) {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+}
+
+async function completeSetup(page: Page, seedSampleData = true) {
+  await freshStart(page);
+  await expect(page.getByText('Amirable Hotel & Hospitality Initial Setup')).toBeVisible();
+
+  await page.getByPlaceholder('e.g. A.Adam').fill(ADMIN_USER);
+  await page.getByPlaceholder('Full name').fill('E2E Administrator');
+  await page.getByPlaceholder('8+ chars, letters & numbers').fill(ADMIN_PASS);
+  await page.getByPlaceholder('Confirm password').fill(ADMIN_PASS);
+  await page.getByRole('button', { name: /CONTINUE TO HOTEL PROFILE/ }).click();
+
+  await page.getByPlaceholder('Hotel name').fill(HOTEL_NAME);
+  await page.getByPlaceholder('Hotel address').fill('Yola, Adamawa State');
+  await page.getByRole('button', { name: /CONTINUE TO TAX DEFAULTS/ }).click();
+
+  if (!seedSampleData) {
+    await page.getByLabel(/Pre-load Standard Categories/).uncheck();
+  }
+  await page.getByRole('button', { name: /FINISH & INITIALIZE SYSTEM/ }).click();
+  await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible();
+  await expect(page.getByText(HOTEL_NAME, { exact: false }).first()).toBeVisible();
+}
+
+async function openUtility(page: Page, name: RegExp) {
+  await page.getByRole('menuitem', { name: 'Utilities' }).click();
+  await page.getByRole('menu', { name: 'Utilities' }).getByRole('menuitem', { name }).click();
+}
+
+async function signIn(page: Page, username = ADMIN_USER, password = ADMIN_PASS) {
+  await page.getByPlaceholder('Enter your username').fill(username);
+  await page.getByPlaceholder('Enter your password').fill(password);
+  await page.getByRole('button', { name: /SIGN IN TO AMIRABLE HM/ }).click();
+}
+
+test('first-run setup stores hashed password and login session is memory-only', async ({ page }) => {
+  await completeSetup(page);
+
+  // No plaintext password anywhere in persisted state
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_users') || '[]'));
+  expect(stored).toHaveLength(1);
+  expect(stored[0].passwordHash).toMatch(/^pbkdf2_sha256\$310000\$/);
+  expect(stored[0].password).toBeUndefined();
+  expect(JSON.stringify(stored)).not.toContain(ADMIN_PASS);
+
+  // Reload requires sign-in again (no persistent session)
+  await page.reload();
+  await expect(page.getByRole('button', { name: /SIGN IN TO AMIRABLE HM/ })).toBeVisible();
+
+  // Wrong password is rejected
+  await signIn(page, ADMIN_USER, 'WrongPass!99');
+  await expect(page.getByText(/Invalid password/i)).toBeVisible({ timeout: 15_000 });
+
+  // Correct hashed password signs in
+  await signIn(page);
+  await expect(page.getByRole('button', { name: /SIGN IN TO AMIRABLE HM/ })).not.toBeVisible();
+  await expect(page.getByText(HOTEL_NAME, { exact: false }).first()).toBeVisible();
+});
+
+test('backup exports a versioned full snapshot and restore round-trips through the UI', async ({ page }) => {
+  await completeSetup(page);
+  await openUtility(page, /Backup & Restore/);
+  await expect(page.getByText(/Single-workstation use only/)).toBeVisible();
+
+  // Export versioned JSON backup
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /EXPORT COMPLETE BACKUP \(JSON\)/ }).click(),
+  ]);
+  const exportPath = await download.path();
+  expect(exportPath).toBeTruthy();
+  const backup = JSON.parse(fs.readFileSync(exportPath!, 'utf8'));
+  expect(backup.format).toBe('amirable-hm-backup');
+  expect(backup.schemaVersion).toBe(1);
+  expect(Object.keys(backup.data).length).toBe(19);
+  expect(backup.data.settings.hotel_name).toBe(HOTEL_NAME);
+  expect(backup.data.users[0].passwordHash).toMatch(/^pbkdf2_sha256\$/);
+
+  // Modify the backup and restore it through the UI
+  backup.data.settings.hotel_name = 'Restored E2E Hotel';
+  const modifiedPath = path.join(path.dirname(exportPath!), 'modified-backup.json');
+  fs.writeFileSync(modifiedPath, JSON.stringify(backup));
+  await page.locator('input[type="file"]').setInputFiles(modifiedPath);
+  await expect(page.getByText('Restore this backup?')).toBeVisible();
+  await page.getByRole('button', { name: 'Restore backup' }).click();
+  await expect(page.getByText(/Backup restored: 18 sections/)).toBeVisible({ timeout: 15_000 });
+
+  // The header banner renders settings.hotel_name live from the store
+  await expect(page.getByText('Restored E2E Hotel', { exact: true })).toBeVisible();
+});
+
+test('check-in -> charge -> payment -> checkout settles the folio and writes audit entries', async ({ page }) => {
+  await completeSetup(page);
+
+  // Check in to Rm 101
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByPlaceholder('First name').fill('Musa');
+  await page.getByPlaceholder('Last name').fill('Bello');
+  await page.getByRole('button', { name: /COMPLETE CHECK-IN/ }).click();
+  await expect(page.getByText('Musa Bello', { exact: true })).toBeVisible();
+
+  // Post an incidental charge of 5,000 (room is 100,000/night => 105,000 total)
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByRole('button', { name: /Add Bill/ }).click();
+  await page.getByPlaceholder('e.g. Dining').fill('Room Service');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByPlaceholder('0.00').fill('5000');
+  await page.getByRole('button', { name: 'Add charge' }).click();
+  await expect(page.getByText('Bill charge added to guest folio.')).toBeVisible();
+
+  // Go to the settlement page and settle the full 105,000
+  await page.getByRole('dialog').getByRole('button', { name: /Payments/ }).click();
+  await expect(page.getByText('₦105,000.00').first()).toBeVisible();
+  await page.locator('main input[type=number]').nth(1).fill('105000');
+  await page.getByRole('button', { name: /FULL SETTLE & CHECK OUT/ }).click();
+
+  await expect.poll(async () => page.evaluate(() => {
+    const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');
+    return folios[0]?.status;
+  })).toBe('CHECKED_OUT');
+
+  const state = await page.evaluate(() => ({
+    folios: JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]'),
+    charges: JSON.parse(localStorage.getItem('AmirableHM_folioCharges') || '[]'),
+    payments: JSON.parse(localStorage.getItem('AmirableHM_paymentsLog') || '[]'),
+    audit: JSON.parse(localStorage.getItem('AmirableHM_auditLog') || '[]'),
+  }));
+  expect(state.folios[0].balance).toBe(0);
+  expect(state.charges.some((c: any) => c.description === 'Room Service' && c.amount === 5000)).toBe(true);
+  expect(state.payments.some((p: any) => p.amount === 105000)).toBe(true);
+  expect(state.audit.some((a: any) => a.entity === 'payments' || a.entity === 'folios')).toBe(true);
+});
+
+test('night audit and UI actions are recorded in the audit log', async ({ page }) => {
+  await completeSetup(page);
+  await page.getByRole('menuitem', { name: 'Process' }).click();
+  await page.getByRole('menuitem', { name: /Night Audit/ }).click();
+  await page.getByRole('button', { name: /RUN NIGHT AUDIT NOW/ }).click();
+
+  // Give the async audit dispatch a moment, then inspect the browser audit log
+  await expect.poll(async () => {
+    return page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_auditLog') || '[]').length);
+  }, { timeout: 15_000 }).toBeGreaterThan(0);
+
+  const entries = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_auditLog') || '[]'));
+  expect(entries.length).toBeGreaterThan(0);
+  expect(entries[0].actor).toBe(ADMIN_USER);
+  expect(entries[0].ts).toBeTruthy();
+});

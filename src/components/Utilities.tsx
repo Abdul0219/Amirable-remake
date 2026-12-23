@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Settings, Shield, UserCheck, Database, Download, Upload, Plus, Trash2, RotateCcw, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { RolePermissions } from '../types';
 import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationalities, getDesignations, getDepartments, getPOSCategories, getStockCategories, getPaymentMethods, getPaymentDetails, getBillToOptions, getSexOptions, getCleaningItems, getRoles, exportToCSV, todayStr, isTauri } from '../lib/storage';
@@ -63,7 +64,9 @@ export const Utilities: React.FC<UtilitiesProps> = ({
   const categories = useDataStore(s => s.categories);
   const currentUser = useAuthStore(s => s.currentUser);
   const showToast = useUIStore(s => s.showToast);
-  const allAppData = useDataStore(s => ({
+  // useShallow keeps this multi-field snapshot referentially stable; without it
+  // Zustand v5's useSyncExternalStore loops with "Maximum update depth exceeded".
+  const allAppData = useDataStore(useShallow(s => ({
     rooms: s.rooms,
     categories: s.categories,
     guests: s.guests,
@@ -80,7 +83,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
     users: s.users,
     settings: s.settings,
     rolePermissions: s.rolePermissions
-  }));
+  })));
 
   // System Settings Form
   const [hotelName, setHotelName] = useState(settings.hotel_name || '');
