@@ -1,10 +1,50 @@
 use rusqlite::{Connection, Result, params};
 use std::sync::Mutex;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// On-disk schema version, stored in SQLite's PRAGMA user_version.
 /// Bump this when a migration is required for existing databases.
 pub const SCHEMA_VERSION: i64 = 1;
+
+/// Win32 GetDriveTypeW returns DRIVE_REMOTE (4) for mapped network drives.
+#[cfg(windows)]
+fn is_mapped_network_drive(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    extern "system" {
+        fn GetDriveTypeW(lp_root_path_name: *const u16) -> u32;
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    // Expect a drive-letter path such as "Z:\..." -> "Z:\0"
+    if wide.len() >= 2 && wide[1] == b':' as u16 {
+        let root = [wide[0], wide[1], b'\\' as u16, 0u16];
+        // SAFETY: root is a null-terminated UTF-16 drive root string.
+        unsafe { GetDriveTypeW(root.as_ptr()) == 4 }
+    } else {
+        false
+    }
+}
+
+#[cfg(not(windows))]
+fn is_mapped_network_drive(_path: &Path) -> bool {
+    false
+}
+
+/// Single-workstation policy: refuse to host the database on UNC paths or
+/// mapped network drives. Concurrent access to one SQLite file over a network
+/// share causes silent last-writer-wins data loss; Phase 3 explicitly rules it out.
+pub fn validate_local_path(path: &Path) -> Result<()> {
+    let raw = path.to_string_lossy();
+    let unc = raw.starts_with(r"\\") || raw.starts_with("//");
+    // Extended-length local paths ("\\?\C:\...") are fine; only "\\?\UNC\..." is not.
+    let extended_local = raw.starts_with(r"\\?\") && !raw.starts_with(r"\\?\UNC\");
+    if (unc && !extended_local) || is_mapped_network_drive(path) {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "Amirable HM must run from a local drive. Network-shared or mapped-drive locations are not supported because they risk data loss."
+                .to_string(),
+        ));
+    }
+    Ok(())
+}
 
 pub struct Database {
     pub conn: Mutex<Connection>,
@@ -13,6 +53,7 @@ pub struct Database {
 
 impl Database {
     pub fn new(app_data_dir: PathBuf) -> Result<Self> {
+        validate_local_path(&app_data_dir)?;
         std::fs::create_dir_all(&app_data_dir).ok();
         let db_path = app_data_dir.join("amirable.db");
 
@@ -319,5 +360,21 @@ mod tests {
         let value: String = stmt.query_row([], |row| row.get(0)).unwrap();
         assert_eq!(serde_json::from_str::<serde_json::Value>(&value).unwrap()[0]["id"], 42);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_unc_and_mapped_network_paths() {
+        assert!(validate_local_path(Path::new(r"\\server\share\amirable")).is_err());
+        assert!(validate_local_path(Path::new(r"\\?\UNC\server\share\amirable")).is_err());
+        assert!(validate_local_path(Path::new(r"C:\Users\Admin\AppData\Roaming\amirable")).is_ok());
+        assert!(validate_local_path(Path::new(r"\\?\C:\Users\Admin\AppData\Roaming\amirable")).is_ok());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn rejects_unc_paths() {
+        assert!(validate_local_path(Path::new("//server/share/amirable")).is_err());
+        assert!(validate_local_path(Path::new("/home/admin/.amirable")).is_ok());
     }
 }

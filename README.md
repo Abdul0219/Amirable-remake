@@ -54,7 +54,11 @@ npm run tauri:build  # Windows NSIS installer
 - **Browser mode** — values are written to prefixed browser local storage (`AmirableHM_`).
 - **Desktop mode** — every save is also queued, batched and written to SQLite (`amirable.db` in the OS app-data directory) through Tauri commands `load_state`, `save_state` and `clear_state`. State is hydrated from SQLite on startup. `add_to_calendar` opens a generated `.ics` file in the system calendar app.
 
-SQLite uses a single key/value table (`app_data`). Backup and restore in the UI operates on the JSON state, so it works in both modes. The save indicator in the header reflects the sync store's last-saved timestamp or error.
+SQLite uses a single key/value table (`app_data`) plus an immutable `audit_log` table. The schema is versioned (`PRAGMA user_version`), writes use a transaction with `synchronous=FULL`, and startup refuses databases on network/mapped-drive paths. Backup and restore in the UI uses a versioned JSON envelope covering every state section, validates before applying, and creates an automatic pre-restore SQLite safety copy. The save indicator in the header reflects the sync store's last-saved timestamp or error.
+
+## Deployment model
+
+Single-workstation, offline, one property. One dedicated PC with a local database; `tauri-plugin-single-instance` prevents a second running copy, and network-shared database paths are blocked at startup. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the backup schedule, restore drill, and the conditions that would require a multi-user server rewrite.
 
 ## Project layout
 
@@ -66,17 +70,23 @@ src/
   store/                  Zustand stores
   lib/
     storage.ts            persistence, lookup lists, permissions
+    saveQueue.ts          debounced atomic saves with retry backoff
     billing.ts            pure folio/night/currency calculations
+    crypto.ts, auth.ts    password hashing, policy, lockout, permissions
+    backup.ts, backupIO.ts  versioned backup validation, migration, restore
+    audit.ts, auditIO.ts  immutable change-audit diffing and persistence
     calendar.ts, dialogs.ts, useFocusTrap.ts, useModalA11y.ts
 src-tauri/
   src/lib.rs              Tauri commands and plugins
-  src/db/mod.rs           SQLite key/value store
+  src/db/mod.rs           SQLite key/value store, migrations, backups, audit log
   tauri.conf.json         desktop bundle configuration
   icons/                  app icons
-tests/billing.test.ts     billing unit tests
+tests/                    unit tests (billing, auth, backup, audit, saveQueue)
+docs/DEPLOYMENT.md        single-workstation deployment policy
 ```
 
 ## Notes
 
-- Passwords are stored in local state, not hashed — treat this as a single-machine operational tool, not a multi-user server application.
-- There is no automated UI test suite; the billing calculations are covered by `npm test`.
+- Passwords are salted PBKDF2-SHA256 hashes; sessions are memory-only with a 30-minute idle timeout. Legacy plaintext accounts are migrated on first load.
+- `npm test` covers billing, auth, backup validation/migration, audit diffing, and save-queue retry (32 cases). There is no automated UI/E2E test suite yet.
+- `cargo` tests for the Rust layer run in GitHub Actions (`ci.yml`).

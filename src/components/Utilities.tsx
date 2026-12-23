@@ -848,7 +848,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
               <li><strong>Local Persistence:</strong> Room statuses, guest check-ins, folios, sales, and inventory are saved to local storage.</li>
               <li><strong>SQLite Backend:</strong> On the Windows desktop build, data is mirrored to an embedded SQLite database.</li>
               <li><strong>Whitney Board Matrix:</strong> Click any room to check in guests or view live statements.</li>
-              <li><strong>JSON Backup:</strong> Full database snapshot backup and restore via the Backup &amp; Restore page.</li>
+              <li><strong>JSON Backup:</strong> Versioned full-database snapshot backup and restore via the Backup &amp; Restore page.</li>
+              <li><strong>Single Workstation:</strong> Designed for one dedicated local PC. Do not place the database on a network share or run it on multiple machines.</li>
             </ul>
           </div>
         </div>
@@ -864,7 +865,15 @@ export const Utilities: React.FC<UtilitiesProps> = ({
           <Database className="w-6 h-6 text-[color:var(--gold)]" />
           BACKUP, RESTORE & DATA EXPORT
         </h1>
-        <p className="text-xs text-gray-500 mt-0.5">Portable JSON backups, CSV data exports, and system reset</p>
+        <p className="text-xs text-gray-500 mt-0.5">Versioned JSON backups, CSV data exports, and system reset</p>
+      </div>
+
+      <div className="bg-amber-50 border border-amber-300 rounded p-3 text-xs text-amber-900 flex items-start gap-2">
+        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        <span>
+          <strong>Single-workstation use only.</strong> Keep the database on this PC's local drive and export daily backups to an external drive.
+          Do not copy the database to a network share, cloud-sync folder, or second computer — concurrent access will corrupt data. See <code>docs/DEPLOYMENT.md</code>.
+        </span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
