@@ -58,5 +58,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+
+      # tauri-build validates webviewInstallMode.path at compile time, so the
+      # fixed WebView2 v109 runtime must be present before cargo check/test.
+      - name: Download WebView2 fixed runtime v109
+        shell: pwsh
+        run: |
+          $cab = 'Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64.cab'
+          $url = "https://github.com/westinyang/WebView2RuntimeArchive/releases/download/109.0.1518.78/$cab"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\$cab"
+          expand.exe -F:* "$env:RUNNER_TEMP\$cab" 'src-tauri'
+          $runtime = 'src-tauri/Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64'
+          if (-not (Test-Path "$runtime/msedgewebview2.exe")) {
+            throw 'WebView2 fixed runtime extraction failed: msedgewebview2.exe missing.'
+          }
+
       - run: cargo check
       - run: cargo test

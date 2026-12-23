@@ -199,7 +199,12 @@ impl Database {
         let dest_str = dest.to_string_lossy().to_string();
         self.backup_db(&dest_str)?;
 
-        let mut files: Vec<_> = std::fs::read_dir(&backups_dir)?
+        // Rotation is best-effort: never fail a restore's safety backup just
+        // because the backup directory cannot be enumerated.
+        let Ok(entries) = std::fs::read_dir(&backups_dir) else {
+            return Ok(dest_str);
+        };
+        let mut files: Vec<_> = entries
             .filter_map(|e| e.ok())
             .filter(|e| e.file_name().to_string_lossy().starts_with("amirable_pre_restore_"))
             .collect();

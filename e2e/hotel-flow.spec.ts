@@ -145,6 +145,18 @@ test('check-in -> charge -> payment -> checkout settles the folio and writes aud
 
 test('night audit and UI actions are recorded in the audit log', async ({ page }) => {
   await completeSetup(page);
+
+  // Night audit posts room charges only for OCCUPIED rooms with ACTIVE folios,
+  // so check a guest in first to give the audit a real financial change to log.
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByPlaceholder('First name').fill('Musa');
+  await page.getByPlaceholder('Last name').fill('Bello');
+  await page.getByRole('button', { name: /COMPLETE CHECK-IN/ }).click();
+  await expect(page.getByText('Musa Bello', { exact: true })).toBeVisible();
+
+  // Let the audit subscription arm (1.5s debounce after hydration)
+  await page.waitForTimeout(1600);
+
   await page.getByRole('menuitem', { name: 'Process' }).click();
   await page.getByRole('menuitem', { name: /Night Audit/ }).click();
   await page.getByRole('button', { name: /RUN NIGHT AUDIT NOW/ }).click();
