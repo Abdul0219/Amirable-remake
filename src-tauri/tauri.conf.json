@@ -32,9 +32,6 @@
     "shortDescription": "Offline-first hotel management system",
     "longDescription": "Front desk, folios, POS, inventory, payroll and accounting for Amirable Hotel. Single-workstation offline Windows application.",
     "copyright": "Copyright (c) 2026 Amirable Hotel & Hospitality",
-    "resources": {
-      "./target/release/WebView2Loader.dll": "WebView2Loader.dll"
-    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
