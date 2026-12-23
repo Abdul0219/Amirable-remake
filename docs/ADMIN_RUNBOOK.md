@@ -45,7 +45,7 @@ Amirable HM does **not** use signed auto-updates; updates are installed manually
 1. Export a JSON backup to the USB drive.
 2. Close the app completely.
 3. Run the new NSIS installer (current-user install) over the existing installation. Your SQLite data in `<app_data>` is preserved.
-4. Launch, sign in, and verify key data. If anything is wrong, restore the step-1 JSON backup.
+4. Launch, sign in, and verify key data. **Upgrading from the old pre-hardening build:** legacy plaintext passwords are converted to salted PBKDF2 hashes on first load; sign in with your existing username/password, then set a new strong password (8+ chars, letter + number) when prompted. If anything is wrong, restore the step-1 JSON backup.
 5. Backups carry a `schemaVersion`: a newer build can read older backups (migrating them), but an older build will refuse a newer backup — update the app before restoring in that case.
 
 ## 6. Diagnostics and troubleshooting
