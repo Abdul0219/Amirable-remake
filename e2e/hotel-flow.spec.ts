@@ -160,6 +160,7 @@ test('night audit and UI actions are recorded in the audit log', async ({ page }
   await page.getByRole('menuitem', { name: 'Process' }).click();
   await page.getByRole('menuitem', { name: /Night Audit/ }).click();
   await page.getByRole('button', { name: /RUN NIGHT AUDIT NOW/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Run audit' }).click();
 
   // Give the async audit dispatch a moment, then inspect the browser audit log
   await expect.poll(async () => {

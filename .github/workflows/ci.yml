@@ -67,9 +67,10 @@ jobs:
           $cab = 'Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64.cab'
           $url = "https://github.com/westinyang/WebView2RuntimeArchive/releases/download/109.0.1518.78/$cab"
           Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\$cab"
-          expand.exe -F:* "$env:RUNNER_TEMP\$cab" 'src-tauri'
-          $runtime = 'src-tauri/Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64'
-          if (-not (Test-Path "$runtime/msedgewebview2.exe")) {
+          $tauriRoot = (Resolve-Path '.').Path
+          expand.exe -F:* "$env:RUNNER_TEMP\$cab" "$tauriRoot"
+          $runtime = Join-Path $tauriRoot 'Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64'
+          if (-not (Test-Path (Join-Path $runtime 'msedgewebview2.exe'))) {
             throw 'WebView2 fixed runtime extraction failed: msedgewebview2.exe missing.'
           }
 
