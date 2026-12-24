@@ -643,7 +643,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   {transferredCityBalance > 0 && (
                     <div className="p-2 bg-[color:var(--surface-cream)] border border-[color:var(--gold)] rounded text-xs text-[color:var(--gold-dark)] font-medium">
-                      âš ï¸ Outstanding City Ledger Balance ({formatCurrency(transferredCityBalance)}) will be added to this check-in folio.
+                      Outstanding City Ledger Balance ({formatCurrency(transferredCityBalance)}) will be added to this check-in folio.
                     </div>
                   )}
                 </div>

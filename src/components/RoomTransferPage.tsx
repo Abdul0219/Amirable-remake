@@ -118,7 +118,7 @@ export const RoomTransferPage: React.FC<RoomTransferPageProps> = ({
               <div className="text-xs space-y-1 pt-2 border-t text-gray-700">
                 <div><strong>New Room Rate:</strong> {formatCurrency(dstRoom.rate)} / night</div>
                 <div className="text-[color:var(--gold-dark)] bg-[color:var(--surface-cream)] p-2 rounded border border-[color:var(--gold)] mt-2">
-                  â„¹ï¸ Note: Folio daily rate will be updated to the new room rate ({formatCurrency(dstRoom.rate)}) upon transfer.
+                  Note: Folio daily rate will be updated to the new room rate ({formatCurrency(dstRoom.rate)}) upon transfer.
                 </div>
               </div>
             )}

@@ -4,8 +4,16 @@ import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 import { useSyncStore } from '../store/syncStore';
+import { useDialogStore } from '../store/dialogStore';
 import { requestConfirm } from '../lib/dialogs';
 import { hasPermission as checkPermission } from '../lib/auth';
+
+// Global shortcuts advertised in the Process menu. Maps Ctrl+<key> to a page action.
+const SHORTCUTS: Record<string, string> = {
+  i: 'whitney-board', // Check In / Whitney Board
+  o: 'checkout-page', // Check Out
+  p: 'whitney-board', // Guest Payments
+};
 
 interface HeaderProps {}
 
@@ -38,7 +46,8 @@ export const Header: React.FC<HeaderProps> = () => {
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const menubarRef = useRef<HTMLDivElement>(null);
 
-  // Close any open menus when clicking or pressing Escape outside the menu bar
+  // Close any open menus when clicking or pressing Escape outside the menu bar,
+  // and handle the global keyboard shortcuts shown in the Process menu.
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
       if (menubarRef.current && !menubarRef.current.contains(event.target as Node)) {
@@ -50,7 +59,20 @@ export const Header: React.FC<HeaderProps> = () => {
       if (event.key === 'Escape') {
         setActiveMenu(null);
         setThemeMenuOpen(false);
+        return;
       }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return;
+      const target = SHORTCUTS[event.key.toLowerCase()];
+      if (!target) return;
+      // Ignore while a modal or confirm/prompt dialog is open so shortcuts never
+      // change the page underneath an active workflow.
+      if (useUIStore.getState().activeModal || useDialogStore.getState().request) return;
+      const auth = useAuthStore.getState();
+      if (!checkPermission(auth.currentUser, useDataStore.getState().rolePermissions, target)) return;
+      event.preventDefault();
+      setActiveMenu(null);
+      setThemeMenuOpen(false);
+      useUIStore.getState().setCurrentPage(target);
     };
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);

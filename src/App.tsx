@@ -498,7 +498,7 @@ export default function App() {
             role="status"
             aria-live={toastMsg.type === 'error' || toastMsg.type === 'warning' ? 'assertive' : 'polite'}
             aria-atomic="true"
-            className={`fixed right-4 top-4 z-[2000] flex max-w-[min(420px,calc(100vw-2rem))] items-start gap-3 rounded-md border px-4 py-3 text-sm font-semibold text-white shadow-xl ${
+            className={`fixed right-4 bottom-4 z-[2000] flex max-w-[min(420px,calc(100vw-2rem))] items-start gap-3 rounded-md border px-4 py-3 text-sm font-semibold text-white shadow-xl ${
               toastMsg.type === 'success'
                 ? 'border-emerald-500/40 bg-emerald-800'
                 : toastMsg.type === 'error'

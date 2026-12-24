@@ -414,7 +414,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
               >
                 <option value="NAIRA">NAIRA (â‚¦)</option>
                 <option value="USD">US DOLLAR ($)</option>
-                <option value="GBP">POUND STERLING (Â£)</option>
+                <option value="GBP">POUND STERLING (£)</option>
                 <option value="EUR">EURO (â‚¬)</option>
                 <option value="CFA">CFA FRANC</option>
               </select>

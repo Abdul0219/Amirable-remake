@@ -256,3 +256,19 @@ test('local diagnostics and admin recovery restore sign-in without losing data',
   expect(users[0].failedAttempts).toBe(0);
   expect(users[0].lockedUntil).toBeUndefined();
 });
+
+test('advertised keyboard shortcuts navigate and toast stays below header controls', async ({ page }) => {
+  await completeSetup(page);
+
+  // Toast from setup should be anchored bottom-right, not over the top-bar controls
+  const toast = page.getByRole('status').filter({ hasText: /initial setup complete/i }).first();
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveClass(/bottom-4/);
+  await expect(toast).not.toHaveClass(/top-4/);
+
+  // Ctrl+O -> Check Out, Ctrl+I -> Whitney Board
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('heading', { name: /Check Out/i }).first()).toBeVisible();
+  await page.keyboard.press('Control+i');
+  await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible();
+});

@@ -156,7 +156,7 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
                 >
                   <option value="NAIRA">NAIRA (â‚¦)</option>
                   <option value="USD">US DOLLAR ($)</option>
-                  <option value="GBP">POUND STERLING (Â£)</option>
+                  <option value="GBP">POUND STERLING (£)</option>
                   <option value="EUR">EURO (â‚¬)</option>
                 </select>
               </div>
