@@ -55,7 +55,7 @@ Amirable HM does **not** use signed auto-updates; updates are installed manually
 | App shows "Something went wrong" | Click **RELOAD APPLICATION**. If it repeats, click **DOWNLOAD DIAGNOSTIC LOG** and export a JSON backup before any further steps. |
 | "Could not write to the SQLite database" | Check free disk space and that the app-data folder is on a writable local drive. Saves retry automatically 4 times with backoff; if the error persists, export a JSON backup immediately. |
 | Startup refuses to open / network-path error | The database is on a UNC or mapped network drive. Move the install/data to a local drive — see DEPLOYMENT.md. |
-| Cannot sign in | Check Caps Lock; after 5 failed attempts the account locks for 15 minutes. If forgotten, an Admin can reset the password in *Utilities → User Management*. |
+| Cannot sign in | Check Caps Lock; after 5 failed attempts the account locks for 15 minutes. On the sign-in screen click **Trouble signing in? Diagnostics & local recovery** to see the storage status, loaded accounts, password-hash type, and lock state. If no Admin can sign in, use **Local Administrator Password Recovery** there to set a new strong password for an Admin account (clears lockout, preserves all hotel data). Once signed in, an Admin can also reset other users in *Utilities → User Management*. |
 | Second window will not open | By design — single-instance policy focuses the existing window. |
 
 Diagnostic logs rotate at 500 entries in browser localStorage (`AmirableHM_appLog`) and can be downloaded from *Utilities → About Amirable HM → Download Diagnostic Log*, or from the error boundary screen.

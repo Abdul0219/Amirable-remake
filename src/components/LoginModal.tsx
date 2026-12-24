@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Wrench, ChevronLeft } from 'lucide-react';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
+import { useSyncStore } from '../store/syncStore';
 import { User } from '../types';
 import { hashPassword, verifyPassword, verifyLegacyPassword, isHashedPassword, validatePasswordPolicy } from '../lib/crypto';
 import { MAX_FAILED_ATTEMPTS, checkLockout, recordFailedAttempt, clearFailedAttempts } from '../lib/auth';
@@ -23,6 +24,16 @@ export const LoginModal: React.FC = () => {
 
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
+
+  // Local diagnostics + admin password recovery (single-workstation offline model)
+  const backendMode = useSyncStore(s => s.backendMode);
+  const hydrated = useSyncStore(s => s.hydrated);
+  const saveError = useSyncStore(s => s.saveError);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [recoveryId, setRecoveryId] = useState<number | ''>('');
+  const [recoveryPass, setRecoveryPass] = useState('');
+  const [recoveryConfirm, setRecoveryConfirm] = useState('');
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,6 +160,55 @@ export const LoginModal: React.FC = () => {
     }
   };
 
+  const handleRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveryError(null);
+    const target = users.find(u => u.id === Number(recoveryId));
+    if (!target) {
+      setRecoveryError('Select an account to reset.');
+      return;
+    }
+    if (target.role !== 'Admin') {
+      setRecoveryError('Local recovery is restricted to an Administrator account.');
+      return;
+    }
+    const policyError = validatePasswordPolicy(recoveryPass);
+    if (policyError) {
+      setRecoveryError(policyError);
+      return;
+    }
+    if (recoveryPass !== recoveryConfirm) {
+      setRecoveryError('Passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const passwordHash = await hashPassword(recoveryPass);
+      const { password: _legacy, ...withoutLegacy } = target as User & { password?: string };
+      const updated: User = {
+        ...withoutLegacy,
+        passwordHash,
+        mustChangePassword: false,
+        ...clearFailedAttempts(),
+        lastLogin: new Date().toISOString()
+      };
+      setUsers(users.map(u => (u.id === updated.id ? updated : u)));
+      setCurrentUser(updated);
+      setShowChangePassPrompt(false);
+      login(updated);
+      setShowDiagnostics(false);
+      setRecoveryPass('');
+      setRecoveryConfirm('');
+      setRecoveryId('');
+    } catch {
+      setRecoveryError('Unable to reset the password. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const adminUsers = users.filter(u => u.role === 'Admin');
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-[color:var(--brand-deep)] via-[color:var(--brand)] to-[color:var(--brand-deep)] flex items-center justify-center p-4">
       <div className="bg-[color:var(--surface-cream-light)] rounded-xl shadow-2xl border border-[color:var(--gold)] max-w-md w-full p-8 text-xs text-gray-800 space-y-6">
@@ -173,7 +233,109 @@ export const LoginModal: React.FC = () => {
           </div>
         )}
 
-        {showChangePassPrompt && currentUser ? (
+        {showDiagnostics ? (
+          /* Diagnostics + local Administrator password recovery */
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => { setShowDiagnostics(false); setRecoveryError(null); }}
+              className="flex items-center gap-1 text-[11px] font-semibold text-[color:var(--brand)] hover:underline"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Back to sign in
+            </button>
+
+            <div className="bg-[color:var(--surface-cream)] border border-[color:var(--gold)] rounded p-3 space-y-1.5">
+              <div className="font-semibold text-[color:var(--gold-dark)] text-xs flex items-center gap-1.5">
+                <Wrench className="w-3.5 h-3.5" /> Sign-in diagnostics
+              </div>
+              <div className="text-[10px] text-gray-700">Storage: <b>{backendMode === 'tauri' ? 'SQLite (desktop)' : 'Browser localStorage'}</b></div>
+              <div className="text-[10px] text-gray-700">Database loaded: <b>{backendMode === 'tauri' ? (hydrated ? 'Yes' : 'No — still loading or read failed') : 'N/A'}</b></div>
+              {saveError && <div className="text-[10px] text-[color:var(--red)]">Storage error: {saveError}</div>}
+              <div className="text-[10px] text-gray-700">Accounts found: <b>{users.length}</b></div>
+              {users.length === 0 ? (
+                <div className="text-[10px] text-[color:var(--red)]">
+                  No accounts loaded. If this is an upgrade, the database may not be readable — see the storage status above.
+                </div>
+              ) : (
+                <ul className="mt-1 space-y-1 max-h-32 overflow-auto border-t border-[color:var(--gold)] pt-1.5">
+                  {users.map(u => {
+                    const lu = u as User & { password?: string };
+                    const storage = isHashedPassword(u.passwordHash)
+                      ? 'PBKDF2 hash'
+                      : lu.password ? 'legacy plaintext' : 'NO PASSWORD';
+                    const lock = checkLockout(u);
+                    return (
+                      <li key={u.id} className="text-[10px] text-gray-700 flex flex-wrap gap-x-2">
+                        <b>{u.username}</b>
+                        <span>({u.role}, {u.status})</span>
+                        <span>· {storage}</span>
+                        {lock.locked && <span className="text-[color:var(--red)]">· LOCKED {Math.ceil(lock.remainingMs / 60000)}m</span>}
+                        {u.mustChangePassword && <span>· change required</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {adminUsers.length > 0 && (
+              <form onSubmit={handleRecoverySubmit} className="space-y-3 border-t border-gray-300 pt-3">
+                <div className="font-semibold text-[color:var(--brand)] text-xs">
+                  Local Administrator Password Recovery
+                </div>
+                <p className="text-[10px] text-gray-600">
+                  Available on this workstation only. Resets the selected Administrator password and clears any lockout — all hotel data is preserved.
+                </p>
+                {recoveryError && (
+                  <div className="bg-[color:var(--surface-cream)] border border-[color:var(--red)] text-[color:var(--red)] p-2 rounded text-[10px]">
+                    {recoveryError}
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="recovery-account" className="block font-semibold text-gray-700 mb-1">Administrator account *</label>
+                  <select
+                    id="recovery-account"
+                    value={recoveryId}
+                    onChange={e => setRecoveryId(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full p-2 border border-gray-300 rounded text-xs focus:border-[color:var(--gold)] focus:outline-none"
+                  >
+                    <option value="">Select account…</option>
+                    {adminUsers.map(u => (
+                      <option key={u.id} value={u.id}>{u.username} ({u.fullname})</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">New password *</label>
+                  <input
+                    type="password"
+                    value={recoveryPass}
+                    onChange={e => setRecoveryPass(e.target.value)}
+                    placeholder="At least 8 chars with letters and numbers"
+                    className="w-full p-2.5 border border-gray-300 rounded focus:border-[color:var(--gold)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Confirm new password *</label>
+                  <input
+                    type="password"
+                    value={recoveryConfirm}
+                    onChange={e => setRecoveryConfirm(e.target.value)}
+                    placeholder="Confirm password"
+                    className="w-full p-2.5 border border-gray-300 rounded focus:border-[color:var(--gold)] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 bg-gradient-to-r from-[color:var(--brand)] to-[color:var(--brand-light)] text-white font-bold rounded shadow hover:opacity-95 disabled:opacity-60"
+                >
+                  {busy ? 'RESETTING...' : 'RESET PASSWORD & SIGN IN'}
+                </button>
+              </form>
+            )}
+          </div>
+        ) : showChangePassPrompt && currentUser ? (
           /* Password Update Form */
           <form onSubmit={handlePasswordChangeSubmit} className="space-y-4">
             <div className="text-center bg-[color:var(--surface-cream)] p-3 border border-[color:var(--gold)] rounded">
@@ -248,6 +410,14 @@ export const LoginModal: React.FC = () => {
               className="w-full py-3 bg-gradient-to-r from-[color:var(--brand)] to-[color:var(--brand-light)] text-white text-xs font-bold rounded shadow-md hover:opacity-95 transition-transform hover:-translate-y-0.5 disabled:opacity-60"
             >
               {busy ? 'SIGNING IN...' : 'SIGN IN TO AMIRABLE HM'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setShowDiagnostics(true); setError(null); }}
+              className="w-full text-center text-[10px] font-semibold text-[color:var(--brand)] hover:underline flex items-center justify-center gap-1"
+            >
+              <Wrench className="w-3 h-3" /> Trouble signing in? Diagnostics &amp; local recovery
             </button>
           </form>
         )}

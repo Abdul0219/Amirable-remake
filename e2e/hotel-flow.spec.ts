@@ -210,3 +210,49 @@ test('legacy plaintext user A.Adam / 235711 can still sign in and is upgraded to
   expect(stored[0].password).toBeUndefined();
   expect(stored[0].mustChangePassword).toBe(false);
 });
+
+test('local diagnostics and admin recovery restore sign-in without losing data', async ({ page }) => {
+  await freshStart(page);
+  // Simulate an upgraded DB where the stored hash no longer matches 235711,
+  // and lockout state was carried over from earlier failed attempts.
+  await page.evaluate(() => {
+    localStorage.setItem('AmirableHM_firstRunCompleted', 'true');
+    localStorage.setItem('AmirableHM_users', JSON.stringify([{
+      id: 1,
+      username: 'A.Adam',
+      passwordHash: 'pbkdf2_sha256$310000$00112233445566778899aabbccddeeff$' + '00'.repeat(32),
+      fullname: 'System Administrator',
+      role: 'Admin',
+      status: 'Active',
+      failedAttempts: 5,
+      lockedUntil: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      mustChangePassword: false,
+      createdAt: new Date().toISOString()
+    }]));
+    localStorage.setItem('AmirableHM_rooms', JSON.stringify([
+      { id: 7, room_number: '707', category_id: 1, status: 'VACANT_CLEAN', rate: 45000 }
+    ]));
+  });
+  await page.reload();
+
+  await page.getByRole('button', { name: /Trouble signing in\?/ }).click();
+  await expect(page.getByText('Sign-in diagnostics')).toBeVisible();
+  await expect(page.getByText('A.Adam', { exact: true })).toBeVisible();
+  await expect(page.getByText(/LOCKED/)).toBeVisible();
+  await expect(page.getByText('Accounts found:')).toBeVisible();
+
+  await page.getByLabel('Administrator account *').selectOption('1');
+  await page.getByPlaceholder('At least 8 chars with letters and numbers').fill(ADMIN_PASS);
+  await page.getByPlaceholder('Confirm password').fill(ADMIN_PASS);
+  await page.getByRole('button', { name: /RESET PASSWORD & SIGN IN/ }).click();
+
+  await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible({ timeout: 15_000 });
+
+  // Hotel data preserved, lockout cleared, hash upgraded
+  const users = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_users') || '[]'));
+  const rooms = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_rooms') || '[]'));
+  expect(rooms.some((r: any) => r.room_number === '707')).toBe(true);
+  expect(users[0].passwordHash).toMatch(/^pbkdf2_sha256\$310000\$/);
+  expect(users[0].failedAttempts).toBe(0);
+  expect(users[0].lockedUntil).toBeUndefined();
+});

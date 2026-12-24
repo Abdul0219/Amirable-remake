@@ -171,8 +171,10 @@ export default function App() {
     };
   }, [isAuthenticated]);
 
-  // One-time migration of legacy plaintext passwords to salted hashes
+  // Browser mode: one-time migration of legacy plaintext passwords to salted hashes.
+  // In Tauri mode, migration runs on the authoritative SQLite data during hydration below.
   useEffect(() => {
+    if (isTauri()) return;
     let cancelled = false;
     migrateLegacyPasswords(useDataStore.getState().users).then(({ users: migrated, changed }) => {
       if (changed && !cancelled) useDataStore.getState().setUsers(migrated as User[]);
@@ -180,10 +182,23 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  // Tauri: initial load from SQLite on mount
+  // Tauri: initial load from SQLite on mount. Migrate legacy users BEFORE
+  // pushing any hydrated section into the store so no intermediate persistAll()
+  // can transiently write stale/default users over the freshly loaded database.
   useEffect(() => {
     if (!isTauri()) return;
-    loadAllFromBackend().then((data) => {      if (!data) return;
+    let cancelled = false;
+    loadAllFromBackend().then(async (data) => {
+      if (!data || cancelled) return;
+      let migratedUsers: User[] | undefined;
+      if (data.users) {
+        try {
+          migratedUsers = (await migrateLegacyPasswords(data.users as User[])).users as User[];
+        } catch {
+          migratedUsers = data.users as User[];
+        }
+      }
+      if (cancelled) return;
       const dataStore = useDataStore.getState();
       if (data.rooms) dataStore.setRooms(data.rooms as Room[]);
       if (data.guests) dataStore.setGuests(data.guests as Guest[]);
@@ -197,16 +212,14 @@ export default function App() {
       if (data.stockItems) dataStore.setStockItems(data.stockItems as any[]);
       if (data.stockMovements) dataStore.setMovements(data.stockMovements as any[]);
       if (data.employees) dataStore.setEmployees(data.employees as any[]);
-      if (data.users) {
-        migrateLegacyPasswords(data.users as User[]).then(({ users }) => dataStore.setUsers(users))
-          .catch(() => dataStore.setUsers(data.users as any[]));
-      }
+      if (migratedUsers) dataStore.setUsers(migratedUsers);
       if (data.settings) dataStore.setSettings(data.settings as SystemSettings);
       if (data.journalEntries) dataStore.setTransactions(data.journalEntries as any[]);
       const authStore = useAuthStore.getState();
       if (data.firstRunCompleted !== undefined) authStore.setIsFirstRun(!data.firstRunCompleted);
       // isAuthenticated / currentUser are deliberately ignored — session is always memory-only.
     });
+    return () => { cancelled = true; };
   }, []);
 
   const handleCompleteFirstTimeSetup = (payload: { adminUser: User; settings: SystemSettings; seedSampleData: boolean }) => {

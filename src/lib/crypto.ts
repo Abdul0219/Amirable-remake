@@ -21,15 +21,14 @@ function fromHex(hex: string): Uint8Array {
   return out;
 }
 
-function getSubtle(): SubtleCrypto {
-  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
-    throw new Error('Secure cryptographic context is unavailable (requires HTTPS or localhost).');
-  }
-  return globalThis.crypto.subtle;
-}
-
 async function deriveHash(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
-  const subtle = getSubtle();
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) {
+    // Older embedded WebView2 / non-secure context: use the byte-compatible
+    // pure-JS implementation so sign-in never breaks after an upgrade.
+    const { pbkdf2Sha256 } = await import('./pbkdf2Fallback.ts');
+    return pbkdf2Sha256(password, salt, iterations, KEY_BITS / 8);
+  }
   const key = await subtle.importKey(
     'raw',
     new TextEncoder().encode(password),

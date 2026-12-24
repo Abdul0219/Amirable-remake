@@ -49,11 +49,17 @@ export async function loadAllFromBackend(): Promise<Record<string, any> | null> 
     const invoke = await getInvoke();
     const json = await invoke('load_state') as string;
     const parsed = JSON.parse(json) as Record<string, any>;
-    // Seed the queue cache so subsequent saves preserve every loaded key
+    // Seed the queue cache so subsequent saves preserve every loaded key,
+    // then allow saves. Until this completes, queueSave is blocked so the
+    // store's default/empty values can never overwrite the existing SQLite DB.
     _saveQueue.seed(parsed);
+    useSyncStore.getState().setHydrated(true);
     return parsed;
   } catch (e) {
     console.error('Failed to load state from Tauri backend', e);
+    useSyncStore.getState().markSaveError(
+      'Could not read the SQLite database. Saves are paused to protect your data.'
+    );
     return null;
   }
 }
@@ -61,6 +67,7 @@ export async function loadAllFromBackend(): Promise<Record<string, any> | null> 
 /** Queue a save to the Tauri SQLite backend with debounce + retry backoff. */
 function queueSave(key: string, data: any): void {
   if (!isTauri()) return;
+  if (!useSyncStore.getState().hydrated) return;
   _saveQueue.enqueue(key, data);
 }
 
