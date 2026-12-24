@@ -114,10 +114,12 @@ test('check-in -> charge -> payment -> checkout settles the folio and writes aud
   // Post an incidental charge of 5,000 (room is 100,000/night => 105,000 total)
   await page.getByText('Rm 101', { exact: true }).click();
   await page.getByRole('button', { name: /Add Bill/ }).click();
-  await page.getByPlaceholder('e.g. Dining').fill('Room Service');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByPlaceholder('0.00').fill('5000');
-  await page.getByRole('button', { name: 'Add charge' }).click();
+  const chargeDialog = page.getByRole('dialog');
+  await expect(chargeDialog.getByText('Add Folio Charge')).toBeVisible();
+  await chargeDialog.getByLabel(/Description/).fill('Room Service');
+  await chargeDialog.getByPlaceholder('0.00').fill('5000');
+  await expect(chargeDialog.getByText('₦105,000.00')).toBeVisible();
+  await chargeDialog.getByRole('button', { name: 'Add charge', exact: true }).click();
   await expect(page.getByText('Bill charge added to guest folio.')).toBeVisible();
 
   // Go to the settlement page and settle the full 105,000
@@ -271,4 +273,64 @@ test('advertised keyboard shortcuts navigate and toast stays below header contro
   await expect(page.getByRole('heading', { name: /Check Out/i }).first()).toBeVisible();
   await page.keyboard.press('Control+i');
   await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible();
+});
+
+test('inline charge and guest edit forms validate and persist without prompt chains', async ({ page }) => {
+  await completeSetup(page);
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByPlaceholder('First name').fill('Musa');
+  await page.getByPlaceholder('Last name').fill('Bello');
+  await page.getByRole('button', { name: /COMPLETE CHECK-IN/ }).click();
+  await expect(page.getByText('Musa Bello', { exact: true })).toBeVisible();
+
+  // Re-open the occupied room's guest profile and edit via inline form
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByRole('button', { name: /Edit Profile/ }).click();
+  const editDialog = page.getByRole('dialog');
+  await expect(editDialog.getByText('Edit Guest Profile')).toBeVisible();
+  await editDialog.getByLabel('First name *').fill('MusaUpdated');
+  await editDialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText(/MusaUpdated Bello/).first()).toBeVisible();
+
+  // Charge form rejects empty description and non-positive amounts
+  await page.getByRole('button', { name: /Add Bill/ }).click();
+  const chargeDialog = page.getByRole('dialog');
+  await chargeDialog.getByRole('button', { name: 'Add charge', exact: true }).click();
+  await expect(chargeDialog.getByRole('alert')).toContainText('Enter a charge description');
+  await chargeDialog.getByLabel(/Description/).fill('Laundry');
+  await chargeDialog.getByPlaceholder('0.00').fill('0');
+  await chargeDialog.getByRole('button', { name: 'Add charge', exact: true }).click();
+  await expect(chargeDialog.getByRole('alert')).toContainText('greater than zero');
+  await chargeDialog.getByPlaceholder('0.00').fill('2500');
+  await chargeDialog.getByRole('button', { name: 'Add charge', exact: true }).click();
+  await expect(page.getByText('Bill charge added to guest folio.')).toBeVisible();
+
+  const charges = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_folioCharges') || '[]'));
+  expect(charges.some((c: any) => c.description === 'Laundry' && c.amount === 2500 && c.charge_type === 'OTHER')).toBe(true);
+});
+
+test('theme tokens recolor chrome and list headers are sortable', async ({ page }) => {
+  await completeSetup(page);
+
+  const accentBefore = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+  );
+  expect(accentBefore.toLowerCase()).toBe('#2563eb');
+
+  await page.getByRole('button', { name: 'Choose theme' }).click();
+  await page.getByRole('menuitemradio', { name: 'Emerald' }).click();
+  const accentAfter = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+  );
+  expect(accentAfter.toLowerCase()).toBe('#2e7d63');
+  await expect(page.locator('header')).toHaveAttribute('class', /header-bg/);
+
+  // Room Data table exposes sortable headers with aria-sort state
+  await page.getByRole('button', { name: 'Rooms', exact: true }).click();
+  const rateHeader = page.locator('th', { hasText: 'Daily Rate' });
+  await expect(rateHeader).toHaveAttribute('aria-sort', 'none');
+  await rateHeader.getByRole('button').click();
+  await expect(rateHeader).toHaveAttribute('aria-sort', 'ascending');
+  await rateHeader.getByRole('button').click();
+  await expect(rateHeader).toHaveAttribute('aria-sort', 'descending');
 });

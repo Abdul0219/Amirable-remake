@@ -231,7 +231,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
             <User className="w-4 h-4 text-[color:var(--gold)]" />
             {isNewCheckIn ? `Guest Check-In — Room ${room.room_number}` : `Guest Profile — Room ${room.room_number}`}
           </span>
-          <button onClick={onClose} className="hover:bg-white/20 p-1 rounded transition-colors text-white/80 hover:text-white">
+          <button onClick={onClose} aria-label="Close guest profile" className="hover:bg-white/20 p-1 rounded transition-colors text-white/80 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -249,10 +249,10 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                 <h2 className="font-bold text-base text-[color:var(--brand)] tracking-tight uppercase">
                   {settings.hotel_name || 'AMIRABLE HOTEL & HOSPITALITY'}
                 </h2>
-                <p className="text-[11px] text-gray-500">{settings.hotel_address || 'Official Guest Registration & Folio'}</p>
+                <p className="text-xs text-gray-500">{settings.hotel_address || 'Official Guest Registration & Folio'}</p>
               </div>
             </div>
-            <div className="text-right text-[11px] text-gray-500 hidden sm:block">
+            <div className="text-right text-xs text-gray-500 hidden sm:block">
               <div><strong>Room:</strong> {room.room_number}</div>
               <div><strong>Status:</strong> {room.status}</div>
             </div>
@@ -421,8 +421,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Title</label>
-                      <select
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-title-0">Title</label>
+                      <select id="guestprofilemodal-title-0"
                         value={designation}
                         onChange={e => setDesignation(e.target.value)}
                         className="w-full text-xs p-1.5 border border-gray-300 rounded"
@@ -434,8 +434,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Gender</label>
-                      <select
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-gender-1">Gender</label>
+                      <select id="guestprofilemodal-gender-1"
                         value={sex}
                         onChange={e => setSex(e.target.value as 'M' | 'F')}
                         className="w-full text-xs p-1.5 border border-gray-300 rounded"
@@ -447,8 +447,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Nationality</label>
-                      <select
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-nationality-2">Nationality</label>
+                      <select id="guestprofilemodal-nationality-2"
                         value={nationality}
                         onChange={e => setNationality(e.target.value)}
                         className="w-full text-xs p-1.5 border border-gray-300 rounded"
@@ -462,8 +462,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Firstname *</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-firstname-3">Firstname *</label>
+                      <input id="guestprofilemodal-firstname-3"
                         type="text"
                         value={firstname}
                         onChange={e => setFirstname(e.target.value)}
@@ -472,8 +472,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Surname *</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-surname-4">Surname *</label>
+                      <input id="guestprofilemodal-surname-4"
                         type="text"
                         value={surname}
                         onChange={e => setSurname(e.target.value)}
@@ -484,8 +484,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-600">Phone Number</label>
-                    <input
+                    <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-phone-number-5">Phone Number</label>
+                    <input id="guestprofilemodal-phone-number-5"
                       type="text"
                       value={phone}
                       onChange={e => setPhone(e.target.value)}
@@ -495,8 +495,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-600">Address</label>
-                    <input
+                    <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-address-6">Address</label>
+                    <input id="guestprofilemodal-address-6"
                       type="text"
                       value={address}
                       onChange={e => setAddress(e.target.value)}
@@ -507,8 +507,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Passport / ID No.</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-passport-id-no-7">Passport / ID No.</label>
+                      <input id="guestprofilemodal-passport-id-no-7"
                         type="text"
                         value={passportNo}
                         onChange={e => setPassportNo(e.target.value)}
@@ -516,8 +516,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Vehicle Reg No.</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-vehicle-reg-no-8">Vehicle Reg No.</label>
+                      <input id="guestprofilemodal-vehicle-reg-no-8"
                         type="text"
                         value={vehicleNumber}
                         onChange={e => setVehicleNumber(e.target.value)}
@@ -528,8 +528,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Arriving From</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-arriving-from-9">Arriving From</label>
+                      <input id="guestprofilemodal-arriving-from-9"
                         type="text"
                         value={fromLocation}
                         onChange={e => setFromLocation(e.target.value)}
@@ -537,8 +537,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Destination</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-destination-10">Destination</label>
+                      <input id="guestprofilemodal-destination-10"
                         type="text"
                         value={toLocation}
                         onChange={e => setToLocation(e.target.value)}
@@ -554,8 +554,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Arrival Date</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-arrival-date-11">Arrival Date</label>
+                      <input id="guestprofilemodal-arrival-date-11"
                         type="date"
                         value={arrivalDate}
                         onChange={e => setArrivalDate(e.target.value)}
@@ -563,8 +563,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Departure Date</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-departure-date-12">Departure Date</label>
+                      <input id="guestprofilemodal-departure-date-12"
                         type="date"
                         value={departureDate}
                         onChange={e => setDepartureDate(e.target.value)}
@@ -575,8 +575,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-2 items-center">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600">Discount Amount (â‚¦)</label>
-                      <input
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-discount-amount-13">Discount Amount (₦)</label>
+                      <input id="guestprofilemodal-discount-amount-13"
                         type="number"
                         min="0"
                         value={discountInput}
@@ -585,7 +585,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                         disabled={isComp}
                         className="w-full text-xs p-1.5 border border-gray-300 rounded"
                       />
-                      <p className="text-[10px] text-gray-500 mt-0.5">Rounds to nearest thousand</p>
+                      <p className="text-xs text-gray-500 mt-0.5">Rounds to nearest thousand</p>
                     </div>
 
                     <div className="pt-4">
@@ -614,17 +614,22 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-[color:var(--brand)]">Total Payable Amount (â‚¦)</label>
+                    <label htmlFor="checkin-total-payable" className="block text-xs font-bold text-[color:var(--brand)]">Total Payable Amount (₦)</label>
                     <input
+                      id="checkin-total-payable"
                       type="number"
+                      min="0"
                       value={payableVal}
                       onChange={e => handlePayableChange(Number(e.target.value))}
                       className="w-full text-sm font-bold p-2 border-2 border-[color:var(--gold)] rounded bg-[color:var(--surface-cream)] text-[color:var(--brand)]"
                     />
+                    <p className="mt-1 text-xs text-gray-600" aria-live="polite">
+                      Formatted total: <strong className="text-[color:var(--brand)]">{formatCurrency(payableVal)}</strong>
+                    </p>
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-600">Bill To</label>
+                    <label className="block text-xs font-semibold text-gray-600">Bill To</label>
                     <div className="flex gap-4 mt-1">
                       {billToOptions.map(b => (
                         <label key={b} className="inline-flex items-center gap-1 text-xs cursor-pointer">
@@ -717,9 +722,9 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                       <div className="font-bold text-[color:var(--brand)]">
                         {g.designation} {g.firstname} {g.surname}
                       </div>
-                      <div className="text-gray-500 text-[10px]">{g.phone || 'No phone'} | {g.nationality}</div>
+                      <div className="text-gray-500 text-xs">{g.phone || 'No phone'} | {g.nationality}</div>
                     </div>
-                    <button className="px-3 py-1 bg-[color:var(--brand)] text-white text-[10px] font-semibold rounded">
+                    <button className="px-3 py-1 bg-[color:var(--brand)] text-white text-xs font-semibold rounded">
                       SELECT
                     </button>
                   </div>

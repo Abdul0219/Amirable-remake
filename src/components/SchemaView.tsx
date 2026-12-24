@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS payments (
         {/* SQL Schema Text */}
         <div className="bg-white p-4 rounded-lg border border-[color:var(--border-beige)] shadow-sm space-y-2">
           <h3 className="font-bold text-xs text-[color:var(--brand)]">SQLite 3.x DDL Schema Definitions</h3>
-          <pre className="bg-[color:var(--brand-deep)] text-gray-100 p-3 rounded text-[11px] font-mono h-96 overflow-auto">
+          <pre className="bg-[color:var(--brand-deep)] text-gray-100 p-3 rounded text-xs font-mono h-96 overflow-auto">
             {SCHEMA_SQL}
           </pre>
         </div>
@@ -155,8 +155,8 @@ CREATE TABLE IF NOT EXISTS payments (
 
           {queryResult && (
             <div className="space-y-1">
-              <span className="text-[11px] font-semibold text-gray-700">Query Output:</span>
-              <pre className="bg-gray-100 p-3 rounded text-[11px] font-mono border border-gray-300 max-h-48 overflow-auto">
+              <span className="text-xs font-semibold text-gray-700">Query Output:</span>
+              <pre className="bg-gray-100 p-3 rounded text-xs font-mono border border-gray-300 max-h-48 overflow-auto">
                 {queryResult}
               </pre>
             </div>

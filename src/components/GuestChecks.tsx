@@ -1,7 +1,10 @@
 ﻿import React, { useState } from 'react';
 import { FileCheck, Search, Eye } from 'lucide-react';
 import { formatCurrency } from '../lib/storage';
+import { useMemo } from 'react';
 import { useDataStore } from '../store/dataStore';
+import { useTableSort } from '../lib/tableSort';
+import { Folio } from '../types';
 
 interface GuestChecksProps {
   onSelectFolio: (folioId: number) => void;
@@ -29,6 +32,21 @@ export const GuestChecks: React.FC<GuestChecksProps> = ({ onSelectFolio }) => {
 
     return matchesStatus && matchesSearch;
   });
+
+  const folioSortGetters = useMemo(() => ({
+    folio_number: (f: Folio) => f.folio_number,
+    guest: (f: Folio) => {
+      const g = guests.find(x => x.id === f.guest_id);
+      return g ? `${g.firstname} ${g.surname}` : '';
+    },
+    room: (f: Folio) => rooms.find(r => r.id === f.room_id)?.room_number || '',
+    arrival: (f: Folio) => f.arrival_date,
+    departure: (f: Folio) => f.departure_date,
+    balance: (f: Folio) => f.balance || 0,
+    status: (f: Folio) => f.status,
+  }), [guests, rooms]);
+
+  const { sorted: sortedFolios, sortBy, indicator, ariaSort } = useTableSort(filteredFolios, folioSortGetters);
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-4">
@@ -65,29 +83,43 @@ export const GuestChecks: React.FC<GuestChecksProps> = ({ onSelectFolio }) => {
         </div>
       </div>
 
-      <div className="bg-white rounded border border-[color:var(--border-beige)] shadow-sm overflow-hidden">
+      <div className="bg-white rounded border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
         <table className="w-full text-xs text-left">
-          <thead className="bg-[color:var(--brand)] text-white font-semibold">
+          <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white font-semibold">
             <tr>
-              <th className="p-3">Folio #</th>
-              <th className="p-3">Guest Name</th>
-              <th className="p-3">Room</th>
-              <th className="p-3">Arrival</th>
-              <th className="p-3">Departure</th>
-              <th className="p-3 text-right">Current Balance</th>
-              <th className="p-3 text-center">Status</th>
+              <th className="p-3" aria-sort={ariaSort('folio_number')}>
+                <button type="button" onClick={() => sortBy('folio_number')} className="inline-flex items-center gap-1 hover:underline">Folio # <span aria-hidden="true">{indicator('folio_number')}</span></button>
+              </th>
+              <th className="p-3" aria-sort={ariaSort('guest')}>
+                <button type="button" onClick={() => sortBy('guest')} className="inline-flex items-center gap-1 hover:underline">Guest Name <span aria-hidden="true">{indicator('guest')}</span></button>
+              </th>
+              <th className="p-3" aria-sort={ariaSort('room')}>
+                <button type="button" onClick={() => sortBy('room')} className="inline-flex items-center gap-1 hover:underline">Room <span aria-hidden="true">{indicator('room')}</span></button>
+              </th>
+              <th className="p-3" aria-sort={ariaSort('arrival')}>
+                <button type="button" onClick={() => sortBy('arrival')} className="inline-flex items-center gap-1 hover:underline">Arrival <span aria-hidden="true">{indicator('arrival')}</span></button>
+              </th>
+              <th className="p-3" aria-sort={ariaSort('departure')}>
+                <button type="button" onClick={() => sortBy('departure')} className="inline-flex items-center gap-1 hover:underline">Departure <span aria-hidden="true">{indicator('departure')}</span></button>
+              </th>
+              <th className="p-3 text-right" aria-sort={ariaSort('balance')}>
+                <button type="button" onClick={() => sortBy('balance')} className="inline-flex items-center gap-1 hover:underline">Current Balance <span aria-hidden="true">{indicator('balance')}</span></button>
+              </th>
+              <th className="p-3 text-center" aria-sort={ariaSort('status')}>
+                <button type="button" onClick={() => sortBy('status')} className="inline-flex items-center gap-1 hover:underline">Status <span aria-hidden="true">{indicator('status')}</span></button>
+              </th>
               <th className="p-3 text-center">View</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {filteredFolios.length === 0 ? (
+            {sortedFolios.length === 0 ? (
               <tr>
                 <td colSpan={8} className="p-8 text-center text-gray-500">
                   No folios found.
                 </td>
               </tr>
             ) : (
-              filteredFolios.map(f => {
+              sortedFolios.map(f => {
                 const g = guests.find(gt => gt.id === f.guest_id);
                 const r = rooms.find(rm => rm.id === f.room_id);
 
@@ -105,7 +137,7 @@ export const GuestChecks: React.FC<GuestChecksProps> = ({ onSelectFolio }) => {
                     </td>
                     <td className="p-3 text-center">
                       <span
-                        className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase ${
+                        className={`px-2 py-0.5 text-xs font-bold rounded uppercase ${
                           f.status === 'ACTIVE'
                             ? 'bg-[color:var(--surface-cream)] text-[color:var(--green)]'
                             : 'bg-[color:var(--surface-cream-2)] text-gray-700'

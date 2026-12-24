@@ -198,7 +198,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
             <FileText className="w-4 h-4 text-[color:var(--gold)]" />
             Guest Invoice & Account Statement Preview — Folio #{folio.folio_number}
           </span>
-          <button onClick={onClose} className="hover:bg-white/20 p-1 rounded text-white/80 hover:text-white">
+          <button onClick={onClose} aria-label="Close account statement" className="hover:bg-white/20 p-1 rounded text-white/80 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -235,7 +235,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
               <div><strong>FOLIO NO:</strong> #{folio.folio_number}</div>
               <div><strong>ROOM:</strong> {room.room_number}</div>
               <div><strong>RATE / NIGHT:</strong> {formatCurrency(folio.rate_per_night)}</div>
-              <div><strong>CHECK-IN / OUT:</strong> {folio.arrival_date} â†’ {folio.departure_date}</div>
+              <div><strong>CHECK-IN / OUT:</strong> {folio.arrival_date} → {folio.departure_date}</div>
               <div><strong>BILL TO:</strong> {folio.bill_to || 'Self'}</div>
             </div>
           </div>

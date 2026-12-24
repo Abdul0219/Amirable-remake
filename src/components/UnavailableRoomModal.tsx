@@ -44,12 +44,12 @@ export const UnavailableRoomModal: React.FC<UnavailableRoomModalProps> = ({
               <h2 className="font-bold text-sm text-slate-100 uppercase tracking-wide">
                 {settings.hotel_name || 'AMIRABLE HOTEL & HOSPITALITY'}
               </h2>
-              <p className="text-[11px] text-[color:var(--brand-light)] font-semibold flex items-center gap-1">
+              <p className="text-xs text-[color:var(--brand-light)] font-semibold flex items-center gap-1">
                 <Wrench className="w-3.5 h-3.5" /> Room Maintenance & Availability Status
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+          <button onClick={onClose} aria-label="Close dialog" className="text-slate-400 hover:text-white transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -61,7 +61,7 @@ export const UnavailableRoomModal: React.FC<UnavailableRoomModalProps> = ({
               <BedDouble className="w-5 h-5 text-[color:var(--brand-light)]" />
               Room {room.room_number}
             </div>
-            <div className="text-[11px] text-slate-600 font-medium mt-0.5">
+            <div className="text-xs text-slate-600 font-medium mt-0.5">
               Daily Rate: <span className="font-bold text-slate-900">{formatCurrency(room.rate)}</span>
             </div>
           </div>
@@ -93,11 +93,11 @@ export const UnavailableRoomModal: React.FC<UnavailableRoomModalProps> = ({
                   <Sparkles className="w-4 h-4 text-[color:var(--gold)]" />
                   Vacant Clean
                 </div>
-                <p className="text-[11px] text-[color:var(--gold-dark)] leading-snug">
+                <p className="text-xs text-[color:var(--gold-dark)] leading-snug">
                   Mark room as inspected, cleaned, and immediately available for new guest check-ins.
                 </p>
               </div>
-              <div className="mt-3 flex items-center gap-1 text-[11px] font-bold text-[color:var(--gold-dark)] group-hover:translate-x-1 transition-transform">
+              <div className="mt-3 flex items-center gap-1 text-xs font-bold text-[color:var(--gold-dark)] group-hover:translate-x-1 transition-transform">
                 Set Vacant Clean &rarr;
               </div>
             </button>
@@ -112,11 +112,11 @@ export const UnavailableRoomModal: React.FC<UnavailableRoomModalProps> = ({
                   <AlertTriangle className="w-4 h-4 text-[color:var(--red)]" />
                   Vacant Dirty
                 </div>
-                <p className="text-[11px] text-[color:var(--red)] leading-snug">
+                <p className="text-xs text-[color:var(--red)] leading-snug">
                   Mark room as vacant but requiring housekeeping cleaning and inspection first.
                 </p>
               </div>
-              <div className="mt-3 flex items-center gap-1 text-[11px] font-bold text-[color:var(--red)] group-hover:translate-x-1 transition-transform">
+              <div className="mt-3 flex items-center gap-1 text-xs font-bold text-[color:var(--red)] group-hover:translate-x-1 transition-transform">
                 Set Vacant Dirty &rarr;
               </div>
             </button>

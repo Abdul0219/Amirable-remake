@@ -141,8 +141,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
       {/* Room Selection Row */}
       <div className="bg-white p-4 rounded border border-[color:var(--border-beige)] shadow-sm flex flex-wrap items-center gap-4">
-        <label className="text-xs font-semibold text-gray-700">Select Occupied Room:</label>
-        <select
+        <label className="text-xs font-semibold text-gray-700" htmlFor="checkoutpage-select-occupied-room-0">Select Occupied Room:</label>
+        <select id="checkoutpage-select-occupied-room-0"
           value={selectedRoomId || ''}
           onChange={e => {
             const id = Number(e.target.value);
@@ -252,6 +252,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   />
                   <button
                     onClick={handleAddExtraCharge}
+                    aria-label="Add extra charge"
                     className="px-3 bg-[color:var(--brand)] text-white rounded hover:bg-[color:var(--brand-dark)]"
                   >
                     <Plus className="w-4 h-4" />
@@ -338,8 +339,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Payment Method</label>
-                  <select
+                  <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="checkoutpage-payment-method-1">Payment Method</label>
+                  <select id="checkoutpage-payment-method-1"
                     value={paymentMethod}
                     onChange={e => setPaymentMethod(e.target.value)}
                     className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[color:var(--gold)]"
@@ -351,24 +352,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Currency / Legal Tender</label>
-                  <select
+                  <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="checkoutpage-currency-legal-tender-2">Currency / Legal Tender</label>
+                  <select id="checkoutpage-currency-legal-tender-2"
                     value={currency}
                     onChange={e => setCurrency(e.target.value)}
                     className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[color:var(--gold)]"
                   >
-                    <option value="NAIRA">NAIRA (â‚¦)</option>
+                    <option value="NAIRA">NAIRA (₦)</option>
                     <option value="USD">US DOLLAR ($)</option>
                     <option value="GBP">POUND STERLING (£)</option>
-                    <option value="EUR">EURO (â‚¬)</option>
+                    <option value="EUR">EURO (€)</option>
                     <option value="CFA">CFA FRANC</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[color:var(--brand)] mb-1">Amount Collecting Now (â‚¦)</label>
-                <input
+                <label className="block text-xs font-bold text-[color:var(--brand)] mb-1" htmlFor="checkoutpage-amount-collecting-now-3">Amount Collecting Now (₦)</label>
+                <input id="checkoutpage-amount-collecting-now-3"
                   type="number"
                   value={collectingAmt}
                   onChange={e => setCollectingAmt(Number(e.target.value))}
@@ -377,8 +378,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Confirmed / Received By Staff</label>
-                <input
+                <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="checkoutpage-confirmed-received-by-staff-4">Confirmed / Received By Staff</label>
+                <input id="checkoutpage-confirmed-received-by-staff-4"
                   type="text"
                   placeholder="Staff / Cashier Name"
                   value={confirmedBy}
@@ -388,8 +389,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Settlement Notes / Remarks</label>
-                <textarea
+                <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="checkoutpage-settlement-notes-remarks-5">Settlement Notes / Remarks</label>
+                <textarea id="checkoutpage-settlement-notes-remarks-5"
                   rows={2}
                   value={notes}
                   onChange={e => setNotes(e.target.value)}

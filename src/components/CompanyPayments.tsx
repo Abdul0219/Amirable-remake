@@ -117,9 +117,9 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
             <p className="text-gray-500 text-xs mt-1">All checked-out folios are fully settled.</p>
           </div>
         ) : (
-          <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden">
+          <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
             <table className="w-full text-sm text-left border-collapse">
-              <thead className="bg-[color:var(--brand)] text-white text-xs">
+              <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white text-xs">
                 <tr>
                   <th className="p-3">Guest Name</th>
                   <th className="p-3">Room</th>
@@ -228,8 +228,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
                     Outstanding: {formatCurrency(f.balance)}
                   </p>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Payment Amount</label>
-                    <input
+                    <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-payment-amount-0">Payment Amount</label>
+                    <input id="companypayments-payment-amount-0"
                       type="number"
                       value={payAmount}
                       onChange={e => setPayAmount(e.target.value)}
@@ -238,8 +238,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Payment Method</label>
-                    <select
+                    <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-payment-method-1">Payment Method</label>
+                    <select id="companypayments-payment-method-1"
                       value={payMethod}
                       onChange={e => setPayMethod(e.target.value)}
                       className="w-full text-xs p-2 border border-gray-300 rounded"
@@ -250,8 +250,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Reference (optional)</label>
-                    <input
+                    <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-reference-optional-2">Reference (optional)</label>
+                    <input id="companypayments-reference-optional-2"
                       type="text"
                       value={payRef}
                       onChange={e => setPayRef(e.target.value)}
@@ -298,8 +298,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Select Existing Company</label>
-            <select
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-select-existing-company-3">Select Existing Company</label>
+            <select id="companypayments-select-existing-company-3"
               value={selectedCompanyId}
               onChange={e => {
                 const cid = e.target.value ? Number(e.target.value) : '';
@@ -323,8 +323,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Company / Organization Name *</label>
-            <input
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-company-organization-name-4">Company / Organization Name *</label>
+            <input id="companypayments-company-organization-name-4"
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -334,8 +334,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Contact Person</label>
-            <input
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-contact-person-5">Contact Person</label>
+            <input id="companypayments-contact-person-5"
               type="text"
               value={contact}
               onChange={e => setContact(e.target.value)}
@@ -345,8 +345,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Phone Number</label>
-            <input
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-phone-number-6">Phone Number</label>
+            <input id="companypayments-phone-number-6"
               type="text"
               value={phone}
               onChange={e => setPhone(e.target.value)}
@@ -356,8 +356,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Payment Amount (â‚¦) *</label>
-            <input
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-payment-amount-7">Payment Amount (₦) *</label>
+            <input id="companypayments-payment-amount-7"
               type="number"
               value={amount}
               onChange={e => setAmount(e.target.value)}
@@ -367,8 +367,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Payment Method</label>
-            <select
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-payment-method-8">Payment Method</label>
+            <select id="companypayments-payment-method-8"
               value={method}
               onChange={e => setMethod(e.target.value)}
               className="w-full text-xs p-2 border border-gray-300 rounded"
@@ -380,8 +380,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Reference / Cheque No.</label>
-            <input
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-reference-cheque-no-9">Reference / Cheque No.</label>
+            <input id="companypayments-reference-cheque-no-9"
               type="text"
               value={reference}
               onChange={e => setReference(e.target.value)}
@@ -391,8 +391,8 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Apply Payment directly to Guest Folio (Optional)</label>
-              <select
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="companypayments-apply-payment-directly-to-gu-10">Apply Payment directly to Guest Folio (Optional)</label>
+              <select id="companypayments-apply-payment-directly-to-gu-10"
               value={folioId}
               onChange={e => setFolioId(e.target.value ? Number(e.target.value) : '')}
               className="w-full text-xs p-2 border border-gray-300 rounded"
@@ -425,7 +425,7 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
       <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden space-y-2 p-4">
         <h3 className="font-semibold text-xs text-[color:var(--brand)]">Corporate Account Directory</h3>
         <table className="w-full text-xs text-left border-collapse">
-          <thead className="bg-[color:var(--brand)] text-white">
+          <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
             <tr>
               <th className="p-2.5">Company Name</th>
               <th className="p-2.5">Contact Person</th>

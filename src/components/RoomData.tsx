@@ -6,6 +6,13 @@ import { requestConfirm } from '../lib/dialogs';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
+import { useTableSort } from '../lib/tableSort';
+
+const ROOM_SORT = {
+  room_number: (r: Room) => r.room_number,
+  rate: (r: Room) => r.rate || 0,
+  status: (r: Room) => r.status,
+} as const;
 
 interface RoomDataProps {}
 
@@ -18,6 +25,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
 
   const [showModal, setShowModal] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+  const { sorted: sortedRooms, sortBy, indicator, ariaSort } = useTableSort(rooms, ROOM_SORT);
 
   const [roomNumber, setRoomNumber] = useState('');
   const [categoryId, setCategoryId] = useState<number>(categories[0]?.id || 1);
@@ -92,8 +100,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
         {isAdmin && (
           <button
             onClick={openAdd}
-            style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded shadow transition-opacity hover:opacity-80"
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded shadow transition-opacity hover:opacity-80 bg-[color:var(--green)] text-white"
           >
             <Plus className="w-4 h-4" />
             ADD NEW ROOM
@@ -101,35 +108,41 @@ export const RoomData: React.FC<RoomDataProps> = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden">
+      <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
         <table className="w-full text-xs text-left">
-          <thead className="bg-[color:var(--brand)] text-white font-semibold">
+          <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white font-semibold">
             <tr>
-              <th className="p-3">Room Number</th>
+              <th className="p-3" aria-sort={ariaSort('room_number')}>
+                <button type="button" onClick={() => sortBy('room_number')} className="inline-flex items-center gap-1 hover:underline">Room Number <span aria-hidden="true">{indicator('room_number')}</span></button>
+              </th>
               <th className="p-3">Category</th>
-              <th className="p-3 text-right">Daily Rate (â‚¦)</th>
-              <th className="p-3 text-center">Status</th>
+              <th className="p-3 text-right" aria-sort={ariaSort('rate')}>
+                <button type="button" onClick={() => sortBy('rate')} className="inline-flex items-center gap-1 hover:underline">Daily Rate (₦) <span aria-hidden="true">{indicator('rate')}</span></button>
+              </th>
+              <th className="p-3 text-center" aria-sort={ariaSort('status')}>
+                <button type="button" onClick={() => sortBy('status')} className="inline-flex items-center gap-1 hover:underline">Status <span aria-hidden="true">{indicator('status')}</span></button>
+              </th>
               {isAdmin && <th className="p-3 text-center">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {rooms.length === 0 ? (
+            {sortedRooms.length === 0 ? (
               <tr>
                 <td colSpan={isAdmin ? 5 : 4} className="p-8 text-center text-gray-500">
                   No rooms created yet. Click Add New Room to set up inventory.
                 </td>
               </tr>
             ) : (
-              rooms.map(r => {
+              sortedRooms.map(r => {
                 const cat = categories.find(c => c.id === r.category_id);
                 const badgeStyle =
                   r.status === 'VACANT_CLEAN'
-                    ? 'bg-[color:var(--gold)] text-slate-900 font-bold'
+                    ? 'bg-[color:var(--status-clean-bg)] text-[color:var(--status-clean-fg)] font-bold'
                     : r.status === 'VACANT_DIRTY'
-                    ? 'bg-[color:var(--red)] text-white font-bold'
+                    ? 'bg-[color:var(--status-dirty-bg)] text-[color:var(--status-dirty-fg)] font-bold'
                     : r.status === 'OCCUPIED'
-                    ? 'bg-[color:var(--green)] text-white font-bold'
-                    : 'bg-[color:var(--blue-accent)] text-white font-bold'; // UNAVAILABLE -> Blue
+                    ? 'bg-[color:var(--status-occupied-bg)] text-[color:var(--status-occupied-fg)] font-bold'
+                    : 'bg-[color:var(--status-unavailable-bg)] text-[color:var(--status-unavailable-fg)] font-bold';
 
                 return (
                   <tr key={r.id} className="hover:bg-[color:var(--surface-cream)]">
@@ -137,7 +150,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                     <td className="p-3 font-medium">{cat ? cat.name : 'Unassigned'}</td>
                     <td className="p-3 text-right font-semibold">{formatCurrency(r.rate)}</td>
                     <td className="p-3 text-center">
-                      <span className={`px-2 py-0.5 text-[10px] uppercase rounded shadow-2xs ${badgeStyle}`}>
+                      <span className={`px-2 py-0.5 text-xs uppercase rounded shadow-2xs ${badgeStyle}`}>
                         {r.status.replace('_', ' ')}
                       </span>
                     </td>
@@ -146,8 +159,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                         <div className="flex justify-center gap-2">
                           <button
                             onClick={() => openEdit(r)}
-                            style={{ backgroundColor: '#1E293B', color: '#FFFFFF' }}
-                            className="p-1.5 rounded hover:opacity-80 transition-opacity"
+                            className="p-1.5 rounded hover:opacity-80 transition-opacity bg-[color:var(--brand)] text-white"
                             title="Edit Room"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -160,8 +172,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                                 showToast('Room deleted.', 'info');
                               }
                             }}
-                            style={{ backgroundColor: '#DC2626', color: '#FFFFFF' }}
-                            className="p-1.5 rounded hover:opacity-80 transition-opacity"
+                            className="p-1.5 rounded hover:opacity-80 transition-opacity bg-[color:var(--red)] text-white"
                             title="Delete Room"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -181,7 +192,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
       <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm p-4 space-y-3 text-xs">
         <div className="border-b pb-2 flex justify-between items-center">
           <h3 className="font-bold text-sm text-[color:var(--brand)]">ROOM CATEGORIES MANAGEMENT</h3>
-          <span className="text-[11px] text-gray-500">Add, edit, or delete room classification categories</span>
+          <span className="text-xs text-gray-500">Add, edit, or delete room classification categories</span>
         </div>
 
           <div className="flex flex-wrap gap-2 items-center bg-slate-50 p-3 rounded border border-slate-200">
@@ -194,7 +205,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
             />
             <input
               type="number"
-              placeholder="Base Rate (â‚¦)"
+              placeholder="Base Rate (₦)"
               value={newCatRate}
               onChange={e => setNewCatRate(Number(e.target.value))}
               className="p-2 border border-gray-300 rounded w-32 text-xs font-semibold"
@@ -209,18 +220,17 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                   showToast(`Category ${newCatName.trim()} added.`, 'success');
                 }
               }}
-              style={{ backgroundColor: '#047857', color: '#FFFFFF' }}
-              className="px-4 py-2 font-bold rounded flex items-center gap-1 shrink-0 hover:opacity-80 transition-opacity"
+              className="px-4 py-2 font-bold rounded flex items-center gap-1 shrink-0 hover:opacity-80 transition-opacity bg-[color:var(--green-dark)] text-white"
             >
               <Plus className="w-4 h-4" /> ADD CATEGORY
             </button>
           </div>
 
           <table className="w-full text-xs text-left">
-            <thead className="bg-slate-800 text-white">
+            <thead className="sticky top-0 z-10 bg-slate-800 text-white">
               <tr>
                 <th className="p-2">Category Name</th>
-                <th className="p-2 text-right">Base Rate (â‚¦)</th>
+                <th className="p-2 text-right">Base Rate (₦)</th>
                 <th className="p-2 text-center">Actions</th>
               </tr>
             </thead>
@@ -237,8 +247,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                   setEditCatName(cat.name);
                   setEditCatRate(cat.base_rate || 20000);
                         }}
-                        style={{ backgroundColor: '#1E293B', color: '#FFFFFF' }}
-                        className="px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 hover:opacity-80 transition-opacity"
+                        className="px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 hover:opacity-80 transition-opacity bg-[color:var(--brand)] text-white"
                       >
                         <Edit2 className="w-3.5 h-3.5" /> EDIT
                       </button>
@@ -250,8 +259,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                             showToast('Category deleted.', 'info');
                           }
                         }}
-                        style={{ backgroundColor: '#DC2626', color: '#FFFFFF' }}
-                        className="px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 hover:opacity-80 transition-opacity"
+                        className="px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 hover:opacity-80 transition-opacity bg-[color:var(--red)] text-white"
                       >
                         <Trash2 className="w-3.5 h-3.5" /> DELETE
                       </button>
@@ -285,8 +293,8 @@ export const RoomData: React.FC<RoomDataProps> = () => {
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Category Name *</label>
-                <input
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="roomdata-category-name-0">Category Name *</label>
+                <input id="roomdata-category-name-0"
                   type="text"
                   value={editCatName}
                   onChange={e => setEditCatName(e.target.value)}
@@ -295,8 +303,8 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                 />
               </div>
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Standard Base Rate (â‚¦) *</label>
-                <input
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="roomdata-standard-base-rate-1">Standard Base Rate (₦) *</label>
+                <input id="roomdata-standard-base-rate-1"
                   type="number"
                   value={editCatRate}
                   onChange={e => setEditCatRate(Number(e.target.value))}
@@ -309,15 +317,13 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                 <button
                   type="button"
                   onClick={() => setEditingCategory(null)}
-                  style={{ backgroundColor: '#FFFFFF', color: '#374151', borderColor: '#D1D5DB' }}
-                  className="px-4 py-2 border rounded font-semibold hover:bg-gray-50 transition-colors"
+                  className="px-4 py-2 border rounded font-semibold hover:bg-gray-50 transition-colors bg-[color:var(--popover-bg)] text-[color:var(--popover-fg)] border-[color:var(--popover-border)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  style={{ backgroundColor: '#1E293B', color: '#FFFFFF' }}
-                  className="px-5 py-2 font-bold rounded hover:opacity-80 transition-opacity"
+                  className="px-5 py-2 font-bold rounded hover:opacity-80 transition-opacity bg-[color:var(--brand)] text-white"
                 >
                   UPDATE CATEGORY
                 </button>
@@ -337,8 +343,8 @@ export const RoomData: React.FC<RoomDataProps> = () => {
 
             <form onSubmit={handleSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Room Number *</label>
-                <input
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="roomdata-room-number-2">Room Number *</label>
+                <input id="roomdata-room-number-2"
                   type="text"
                   value={roomNumber}
                   onChange={e => setRoomNumber(e.target.value)}
@@ -348,8 +354,8 @@ export const RoomData: React.FC<RoomDataProps> = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Category</label>
-                <select
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="roomdata-category-3">Category</label>
+                <select id="roomdata-category-3"
                   value={categoryId}
                   onChange={e => setCategoryId(Number(e.target.value))}
                   className="w-full p-2 border border-gray-300 rounded"
@@ -361,8 +367,8 @@ export const RoomData: React.FC<RoomDataProps> = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Daily Rate (â‚¦) *</label>
-                <input
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="roomdata-daily-rate-4">Daily Rate (₦) *</label>
+                <input id="roomdata-daily-rate-4"
                   type="number"
                   value={rate}
                   onChange={e => setRate(Number(e.target.value))}
@@ -371,8 +377,8 @@ export const RoomData: React.FC<RoomDataProps> = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Initial Status</label>
-                <select
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="roomdata-initial-status-5">Initial Status</label>
+                <select id="roomdata-initial-status-5"
                   value={status}
                   onChange={e => setStatus(e.target.value as RoomStatus)}
                   className="w-full p-2 border border-gray-300 rounded"
@@ -388,15 +394,13 @@ export const RoomData: React.FC<RoomDataProps> = () => {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  style={{ backgroundColor: '#FFFFFF', color: '#374151', borderColor: '#D1D5DB' }}
-                  className="px-4 py-2 border rounded font-semibold hover:bg-gray-50 transition-colors"
+                  className="px-4 py-2 border rounded font-semibold hover:bg-gray-50 transition-colors bg-[color:var(--popover-bg)] text-[color:var(--popover-fg)] border-[color:var(--popover-border)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  style={{ backgroundColor: '#1E293B', color: '#FFFFFF' }}
-                  className="px-5 py-2 font-bold rounded hover:opacity-80 transition-opacity"
+                  className="px-5 py-2 font-bold rounded hover:opacity-80 transition-opacity bg-[color:var(--brand)] text-white"
                 >
                   SAVE ROOM
                 </button>

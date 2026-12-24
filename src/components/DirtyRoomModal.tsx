@@ -63,12 +63,12 @@ export const DirtyRoomModal: React.FC<DirtyRoomModalProps> = ({
               <h2 className="font-bold text-sm text-slate-100 uppercase tracking-wide">
                 {settings.hotel_name || 'AMIRABLE HOTEL & HOSPITALITY'}
               </h2>
-              <p className="text-[11px] text-red-400 font-semibold flex items-center gap-1">
+              <p className="text-xs text-red-400 font-semibold flex items-center gap-1">
                 <AlertTriangle className="w-3.5 h-3.5" /> Housekeeping Inspection & Clean Confirmation
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+          <button onClick={onClose} aria-label="Close dialog" className="text-slate-400 hover:text-white transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -80,7 +80,7 @@ export const DirtyRoomModal: React.FC<DirtyRoomModalProps> = ({
               <BedDouble className="w-5 h-5 text-[color:var(--red)]" />
               Room {room.room_number}
             </div>
-            <div className="text-[11px] text-slate-600 font-medium mt-0.5">
+            <div className="text-xs text-slate-600 font-medium mt-0.5">
               Daily Rate: <span className="font-bold text-slate-900">{formatCurrency(room.rate)}</span>
             </div>
           </div>
@@ -151,8 +151,8 @@ export const DirtyRoomModal: React.FC<DirtyRoomModalProps> = ({
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Housekeeping Remarks / Notes</label>
-            <input
+            <label className="block font-semibold text-slate-700 mb-1" htmlFor="dirtyroommodal-housekeeping-remarks-notes-0">Housekeeping Remarks / Notes</label>
+            <input id="dirtyroommodal-housekeeping-remarks-notes-0"
               type="text"
               value={notes}
               onChange={e => setNotes(e.target.value)}
@@ -160,7 +160,7 @@ export const DirtyRoomModal: React.FC<DirtyRoomModalProps> = ({
             />
           </div>
 
-          <div className="bg-[color:var(--surface-cream)] border border-[color:var(--gold)] p-2.5 rounded text-[11px] text-[color:var(--gold-dark)] flex items-start gap-2">
+          <div className="bg-[color:var(--surface-cream)] border border-[color:var(--gold)] p-2.5 rounded text-xs text-[color:var(--gold-dark)] flex items-start gap-2">
             <Sparkles className="w-4 h-4 text-[color:var(--gold)] shrink-0 mt-0.5" />
             <div>
               <strong>Housekeeping Confirmation Notice:</strong> Confirming this room will update its status from <span className="font-bold text-[color:var(--red)]">VACANT DIRTY</span> to <span className="font-bold text-[color:var(--gold-dark)]">VACANT CLEAN</span> in real-time.
@@ -174,7 +174,7 @@ export const DirtyRoomModal: React.FC<DirtyRoomModalProps> = ({
             <button
               type="button"
               onClick={() => onSetUnavailable(room.id)}
-              className="px-3 py-1.5 bg-[color:var(--blue-accent)] hover:bg-[color:var(--brand-light)] text-white rounded font-semibold text-[11px] transition-colors"
+              className="px-3 py-1.5 bg-[color:var(--blue-accent)] hover:bg-[color:var(--brand-light)] text-white rounded font-semibold text-xs transition-colors"
             >
               Set Unavailable (Maintenance)
             </button>
@@ -184,7 +184,7 @@ export const DirtyRoomModal: React.FC<DirtyRoomModalProps> = ({
             <button
               type="button"
               onClick={() => onDirectCheckIn(room.id)}
-              className="px-3 py-1.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white rounded font-bold text-[11px] flex items-center gap-1 shadow-xs"
+              className="px-3 py-1.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white rounded font-bold text-xs flex items-center gap-1 shadow-xs"
             >
               Check-In Guest Directly <ArrowRight className="w-3.5 h-3.5" />
             </button>

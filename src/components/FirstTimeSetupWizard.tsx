@@ -119,11 +119,11 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
           <p className="text-gray-500 text-xs">Configure system defaults & offline operation options</p>
 
           {/* Steps Indicator */}
-          <div className="flex justify-between items-center pt-3 text-[11px] font-bold text-gray-500 max-w-md mx-auto">
+          <div className="flex justify-between items-center pt-3 text-xs font-bold text-gray-500 max-w-md mx-auto">
             <span className={step >= 1 ? 'text-[color:var(--brand)]' : ''}>1. Admin</span>
-            <span>â†’</span>
+            <span>→</span>
             <span className={step >= 2 ? 'text-[color:var(--brand)]' : ''}>2. Profile</span>
-            <span>â†’</span>
+            <span>→</span>
             <span className={step >= 3 ? 'text-[color:var(--brand)]' : ''}>3. Complete</span>
           </div>
         </div>
@@ -137,8 +137,8 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
             </h3>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Admin Username *</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-admin-username-0">Admin Username *</label>
+              <input id="firsttimesetupwizard-admin-username-0"
                 type="text"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
@@ -148,8 +148,8 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Administrator Full Name *</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-administrator-full-name-1">Administrator Full Name *</label>
+              <input id="firsttimesetupwizard-administrator-full-name-1"
                 type="text"
                 value={fullname}
                 onChange={e => setFullname(e.target.value)}
@@ -160,8 +160,8 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Password *</label>
-                <input
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-password-2">Password *</label>
+                <input id="firsttimesetupwizard-password-2"
                   type="password"
                   autoComplete="new-password"
                   value={password}
@@ -169,12 +169,12 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
                   placeholder="8+ chars, letters & numbers"
                   className="w-full p-2 border border-gray-300 rounded"
                 />
-                <p className="text-[10px] text-gray-500 mt-1">Min 8 chars, at least one letter and one number.</p>
+                <p className="text-xs text-gray-500 mt-1">Min 8 chars, at least one letter and one number.</p>
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Confirm Password *</label>
-                <input
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-confirm-password-3">Confirm Password *</label>
+                <input id="firsttimesetupwizard-confirm-password-3"
                   type="password"
                   autoComplete="new-password"
                   value={confirmPass}
@@ -189,7 +189,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
               onClick={handleNextStep1}
               className="w-full py-2.5 bg-[color:var(--brand)] text-white font-bold rounded shadow hover:bg-[color:var(--brand-dark)] mt-4"
             >
-              CONTINUE TO HOTEL PROFILE â†’
+              CONTINUE TO HOTEL PROFILE →
             </button>
           </div>
         )}
@@ -203,8 +203,8 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
             </h3>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Hotel / Organization Name *</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-hotel-organization-name-4">Hotel / Organization Name *</label>
+              <input id="firsttimesetupwizard-hotel-organization-name-4"
                 type="text"
                 value={hotelName}
                 onChange={e => setHotelName(e.target.value)}
@@ -214,8 +214,8 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Full Physical Address</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-full-physical-address-5">Full Physical Address</label>
+              <input id="firsttimesetupwizard-full-physical-address-5"
                 type="text"
                 value={address}
                 onChange={e => setAddress(e.target.value)}
@@ -225,8 +225,8 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Telephone Numbers</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-telephone-numbers-6">Telephone Numbers</label>
+              <input id="firsttimesetupwizard-telephone-numbers-6"
                 type="text"
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
@@ -236,16 +236,16 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Operating Currency</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="firsttimesetupwizard-operating-currency-7">Operating Currency</label>
+              <select id="firsttimesetupwizard-operating-currency-7"
                 value={currency}
                 onChange={e => setCurrency(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"
               >
-                <option value="NAIRA">NAIRA (â‚¦)</option>
+                <option value="NAIRA">NAIRA (₦)</option>
                 <option value="USD">US DOLLAR ($)</option>
                 <option value="GBP">POUND STERLING (£)</option>
-                <option value="EUR">EURO (â‚¬)</option>
+                <option value="EUR">EURO (€)</option>
                 <option value="CFA">CFA FRANC</option>
               </select>
             </div>
@@ -255,13 +255,13 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
                 onClick={() => setStep(1)}
                 className="px-4 py-2 border rounded font-semibold text-gray-700"
               >
-                â† Back
+                ← Back
               </button>
               <button
                 onClick={handleNextStep2}
                 className="px-6 py-2 bg-[color:var(--brand)] text-white font-bold rounded shadow hover:bg-[color:var(--brand-dark)]"
               >
-                CONTINUE TO TAX DEFAULTS â†’
+                CONTINUE TO TAX DEFAULTS →
               </button>
             </div>
           </div>
@@ -285,7 +285,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
                 />
                 Pre-load Standard Categories & Demonstration Inventory
               </label>
-              <p className="text-gray-500 text-[11px] pl-6">
+              <p className="text-gray-500 text-xs pl-6">
                 Check this option to pre-populate standard room categories (Block Annex, Main, Standard, Bronx), sample rooms, and menu items.
                 Uncheck for a 100% blank hotel database.
               </p>
@@ -296,7 +296,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
                 onClick={() => setStep(2)}
                 className="px-4 py-2 border rounded font-semibold text-gray-700"
               >
-                â† Back
+                ← Back
               </button>
               <button
                 onClick={handleFinish}

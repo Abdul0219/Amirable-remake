@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart as ReBarChart,
   Bar,
@@ -14,15 +14,39 @@ import {
 import { BarChart, Calendar, PieChart } from 'lucide-react';
 import { formatCurrency, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
+import { useUIStore } from '../store/uiStore';
 
 interface ReportsProps {
   type: 'sales' | 'shift' | 'occupancy';
+}
+
+function cssVar(name: string, fallback: string): string {
+  const value = typeof document !== 'undefined'
+    ? getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+    : '';
+  return value || fallback;
+}
+
+function readPalette() {
+  return {
+    chart: [1, 2, 3, 4, 5, 6].map(i => cssVar(`--chart-${i}`, '#1B3A5C')),
+    occupied: cssVar('--status-occupied-bg', '#15803D'),
+    clean: cssVar('--status-clean-bg', '#FACC15'),
+    dirty: cssVar('--status-dirty-bg', '#991B1B'),
+    unavailable: cssVar('--status-unavailable-bg', '#2563EB'),
+  };
 }
 
 export const Reports: React.FC<ReportsProps> = ({ type }) => {
   const charges = useDataStore(s => s.charges);
   const payments = useDataStore(s => s.payments);
   const rooms = useDataStore(s => s.rooms);
+  const theme = useUIStore(s => s.theme);
+  const [palette, setPalette] = useState(readPalette);
+
+  useEffect(() => {
+    setPalette(readPalette());
+  }, [theme]);
 
   // Sales Breakdown
   let roomRev = 0;
@@ -44,12 +68,12 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
   const totalSales = roomRev + foodRev + laundryRev + minibarRev + phoneRev + otherRev;
 
   const salesData = [
-    { name: 'Room Revenue', amount: roomRev, fill: '#1B3A5C' },
-    { name: 'Food / Dining', amount: foodRev, fill: '#27AE60' },
-    { name: 'Laundry', amount: laundryRev, fill: '#2980B9' },
-    { name: 'Minibar', amount: minibarRev, fill: '#8E44AD' },
-    { name: 'Phone', amount: phoneRev, fill: '#E67E22' },
-    { name: 'Other Charges', amount: otherRev, fill: '#7F8C8D' }
+    { name: 'Room Revenue', amount: roomRev, fill: palette.chart[0] },
+    { name: 'Food / Dining', amount: foodRev, fill: palette.chart[1] },
+    { name: 'Laundry', amount: laundryRev, fill: palette.chart[2] },
+    { name: 'Minibar', amount: minibarRev, fill: palette.chart[3] },
+    { name: 'Phone', amount: phoneRev, fill: palette.chart[4] },
+    { name: 'Other Charges', amount: otherRev, fill: palette.chart[5] }
   ];
 
   // Shift Collections
@@ -86,10 +110,10 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
   const occupancyRate = totalRooms ? Math.round((occupiedCount / totalRooms) * 100) : 0;
 
   const occupancyData = [
-    { name: 'Occupied', value: occupiedCount, color: '#008000' },
-    { name: 'Vacant Clean', value: cleanCount, color: '#D4AC0D' },
-    { name: 'Vacant Dirty', value: dirtyCount, color: '#8B0000' },
-    { name: 'Unavailable', value: unavailableCount, color: '#FF0000' }
+    { name: 'Occupied', value: occupiedCount, color: palette.occupied },
+    { name: 'Vacant Clean', value: cleanCount, color: palette.clean },
+    { name: 'Vacant Dirty', value: dirtyCount, color: palette.dirty },
+    { name: 'Unavailable', value: unavailableCount, color: palette.unavailable }
   ];
 
   if (type === 'sales') {
@@ -139,12 +163,12 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
         </div>
 
         {/* Table View */}
-        <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden">
+        <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-[color:var(--brand)] text-white">
+            <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
               <tr>
                 <th className="p-3">Department / Category</th>
-                <th className="p-3 text-right">Revenue (â‚¦)</th>
+                <th className="p-3 text-right">Revenue (₦)</th>
                 <th className="p-3 text-right">% Contribution</th>
               </tr>
             </thead>
@@ -196,7 +220,7 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
                 <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip formatter={(value: any) => formatCurrency(Number(value))} />
-                <Bar dataKey="amount" fill="#1B3A5C" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="amount" fill={palette.chart[0]} radius={[4, 4, 0, 0]} />
               </ReBarChart>
             </ResponsiveContainer>
           </div>

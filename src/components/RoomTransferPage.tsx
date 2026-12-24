@@ -62,8 +62,8 @@ export const RoomTransferPage: React.FC<RoomTransferPageProps> = ({
             <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-1">1. Source (Current Room)</h3>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Select Occupied Room *</label>
-              <select
+              <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="roomtransferpage-select-occupied-room-0">Select Occupied Room *</label>
+              <select id="roomtransferpage-select-occupied-room-0"
                 value={srcRoomId}
                 onChange={e => setSrcRoomId(e.target.value ? Number(e.target.value) : '')}
                 className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[color:var(--gold)]"
@@ -86,7 +86,7 @@ export const RoomTransferPage: React.FC<RoomTransferPageProps> = ({
                 <div><strong>Guest:</strong> {activeSrcGuest.firstname} {activeSrcGuest.surname}</div>
                 <div><strong>Current Rate:</strong> {formatCurrency(srcRoom.rate)} / night</div>
                 <div><strong>Folio #:</strong> #{activeSrcFolio.folio_number}</div>
-                <div><strong>Stay:</strong> {activeSrcFolio.arrival_date} â†’ {activeSrcFolio.departure_date}</div>
+                <div><strong>Stay:</strong> {activeSrcFolio.arrival_date} → {activeSrcFolio.departure_date}</div>
               </div>
             )}
           </div>
@@ -96,8 +96,8 @@ export const RoomTransferPage: React.FC<RoomTransferPageProps> = ({
             <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-1">2. Destination (New Room)</h3>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Select Vacant Clean Room *</label>
-              <select
+              <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="roomtransferpage-select-vacant-clean-room-1">Select Vacant Clean Room *</label>
+              <select id="roomtransferpage-select-vacant-clean-room-1"
                 value={dstRoomId}
                 onChange={e => setDstRoomId(e.target.value ? Number(e.target.value) : '')}
                 className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[color:var(--gold)]"
@@ -128,8 +128,8 @@ export const RoomTransferPage: React.FC<RoomTransferPageProps> = ({
         {/* Transfer Reason & Notes */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Reason for Transfer</label>
-            <select
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="roomtransferpage-reason-for-transfer-2">Reason for Transfer</label>
+            <select id="roomtransferpage-reason-for-transfer-2"
               value={reason}
               onChange={e => setReason(e.target.value)}
               className="w-full text-xs p-2 border border-gray-300 rounded"
@@ -143,8 +143,8 @@ export const RoomTransferPage: React.FC<RoomTransferPageProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Notes (Max 100 chars)</label>
-            <input
+            <label className="block text-xs font-semibold text-gray-700 mb-1" htmlFor="roomtransferpage-notes-max-100-chars-3">Notes (Max 100 chars)</label>
+            <input id="roomtransferpage-notes-max-100-chars-3"
               type="text"
               maxLength={100}
               value={notes}

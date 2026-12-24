@@ -89,12 +89,12 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
               <h2 className="font-bold text-sm text-slate-100 uppercase tracking-wide">
                 {settings.hotel_name || 'AMIRABLE HOTEL & HOSPITALITY'}
               </h2>
-              <p className="text-[11px] text-[color:var(--green)] font-semibold flex items-center gap-1">
+              <p className="text-xs text-[color:var(--green)] font-semibold flex items-center gap-1">
                 <DollarSign className="w-3.5 h-3.5" /> Settle Bill — Keep Guest Checked-In
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+          <button onClick={onClose} aria-label="Close settle bill dialog" className="text-slate-400 hover:text-white transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -105,11 +105,11 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
             <div className="font-extrabold text-sm text-[color:var(--brand)]">
               Room {room.room_number} — {guest.designation} {guest.firstname} {guest.surname}
             </div>
-            <div className="text-[11px] text-slate-600 font-medium">
-              Folio #{folio.folio_number} | Stay: {folio.arrival_date} â†’ {folio.departure_date} ({actualNights} nights)
+            <div className="text-xs text-slate-600 font-medium">
+              Folio #{folio.folio_number} | Stay: {folio.arrival_date} → {folio.departure_date} ({actualNights} nights)
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded font-bold text-[10px] bg-[color:var(--green)] text-white shadow-xs uppercase">
+          <span className="px-2.5 py-1 rounded font-bold text-xs bg-[color:var(--green)] text-white shadow-xs uppercase">
             STATUS: OCCUPIED
           </span>
         </div>
@@ -135,8 +135,8 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-slate-800 mb-1">Payment Method *</label>
-                <select
+                <label className="block font-bold text-slate-800 mb-1" htmlFor="settlebillmodal-payment-method-0">Payment Method *</label>
+                <select id="settlebillmodal-payment-method-0"
                   value={paymentMethod}
                   onChange={e => setPaymentMethod(e.target.value)}
                   className="w-full text-xs p-2 border border-slate-300 rounded font-semibold focus:ring-1 focus:ring-[color:var(--green)]"
@@ -148,23 +148,23 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-800 mb-1">Currency</label>
-                <select
+                <label className="block font-bold text-slate-800 mb-1" htmlFor="settlebillmodal-currency-1">Currency</label>
+                <select id="settlebillmodal-currency-1"
                   value={currency}
                   onChange={e => setCurrency(e.target.value)}
                   className="w-full text-xs p-2 border border-slate-300 rounded focus:ring-1 focus:ring-[color:var(--green)]"
                 >
-                  <option value="NAIRA">NAIRA (â‚¦)</option>
+                  <option value="NAIRA">NAIRA (₦)</option>
                   <option value="USD">US DOLLAR ($)</option>
                   <option value="GBP">POUND STERLING (£)</option>
-                  <option value="EUR">EURO (â‚¬)</option>
+                  <option value="EUR">EURO (€)</option>
                 </select>
               </div>
             </div>
 
             <div>
               <label className="block font-extrabold text-[color:var(--brand-deep)] mb-1">
-                Amount Collecting Now (â‚¦) *
+                Amount Collecting Now (₦) *
               </label>
               <input
                 type="number"
@@ -177,8 +177,8 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Received / Confirmed By</label>
-                <input
+                <label className="block font-semibold text-slate-700 mb-1" htmlFor="settlebillmodal-received-confirmed-by-2">Received / Confirmed By</label>
+                <input id="settlebillmodal-received-confirmed-by-2"
                   type="text"
                   placeholder="Cashier / Front Desk Name"
                   value={confirmedBy}
@@ -188,8 +188,8 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Remarks / Note</label>
-                <input
+                <label className="block font-semibold text-slate-700 mb-1" htmlFor="settlebillmodal-remarks-note-3">Remarks / Note</label>
+                <input id="settlebillmodal-remarks-note-3"
                   type="text"
                   value={notes}
                   onChange={e => setNotes(e.target.value)}
@@ -199,7 +199,7 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
             </div>
           </div>
 
-          <div className="bg-[color:var(--surface-cream)] border border-[color:var(--brand-light)] p-2.5 rounded text-[11px] text-[color:var(--brand-dark)] flex items-start gap-2">
+          <div className="bg-[color:var(--surface-cream)] border border-[color:var(--brand-light)] p-2.5 rounded text-xs text-[color:var(--brand-dark)] flex items-start gap-2">
             <AlertCircle className="w-4 h-4 text-[color:var(--brand-light)] shrink-0 mt-0.5" />
             <div>
               <strong>Note:</strong> This action posts the payment to the guest's active folio and updates the outstanding balance. <span className="underline font-bold">The guest will remain checked-in in Room {room.room_number}</span>.

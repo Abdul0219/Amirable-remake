@@ -71,8 +71,8 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
           <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-1">Register New Staff</h3>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Full Name *</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="payroll-full-name-0">Full Name *</label>
+            <input id="payroll-full-name-0"
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -82,8 +82,8 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Position / Job Title *</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="payroll-position-job-title-1">Position / Job Title *</label>
+            <input id="payroll-position-job-title-1"
               type="text"
               value={position}
               onChange={e => setPosition(e.target.value)}
@@ -93,8 +93,8 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Department</label>
-            <select
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="payroll-department-2">Department</label>
+            <select id="payroll-department-2"
               value={department}
               onChange={e => setDepartment(e.target.value)}
               className="w-full p-2 border border-gray-300 rounded"
@@ -106,8 +106,8 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Phone Number</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="payroll-phone-number-3">Phone Number</label>
+            <input id="payroll-phone-number-3"
               type="text"
               value={phone}
               onChange={e => setPhone(e.target.value)}
@@ -117,8 +117,8 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Monthly Basic Salary (â‚¦)</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="payroll-monthly-basic-salary-4">Monthly Basic Salary (₦)</label>
+            <input id="payroll-monthly-basic-salary-4"
               type="number"
               min="0"
               value={salary}
@@ -130,8 +130,8 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Allowance (â‚¦)</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="payroll-allowance-5">Allowance (₦)</label>
+              <input id="payroll-allowance-5"
                 type="number"
                 min="0"
                 value={allowance}
@@ -141,8 +141,8 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
               />
             </div>
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Tax Rate (%)</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="payroll-tax-rate-6">Tax Rate (%)</label>
+              <input id="payroll-tax-rate-6"
                 type="number"
                 min="0"
                 max="100"
@@ -177,7 +177,7 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
             </div>
 
             <table className="w-full text-xs text-left">
-              <thead className="bg-[color:var(--brand)] text-white">
+              <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
                 <tr>
                   <th className="p-2.5">Employee Name</th>
                   <th className="p-2.5">Position</th>
@@ -203,7 +203,7 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
                         {e.salary ? formatCurrency(e.salary) : '-'}
                       </td>
                       <td className="p-2.5 text-center">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[color:var(--surface-cream)] text-[color:var(--green)] uppercase">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-[color:var(--surface-cream)] text-[color:var(--green)] uppercase">
                           {e.status}
                         </span>
                       </td>
@@ -222,7 +222,7 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
                 Payroll History
               </h3>
               {latestPeriod && (
-                <span className="text-[10px] text-gray-500 font-semibold">Latest Run: {latestPeriod}</span>
+                <span className="text-xs text-gray-500 font-semibold">Latest Run: {latestPeriod}</span>
               )}
             </div>
 
@@ -233,7 +233,7 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[color:var(--brand)] text-white">
+                  <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
                     <tr>
                       <th className="p-2">Period</th>
                       <th className="p-2">Employee</th>
@@ -246,13 +246,13 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
                   <tbody className="divide-y divide-gray-100">
                     {payrollRecords.map(r => (
                       <tr key={r.id} className="hover:bg-[color:var(--surface-cream)]">
-                        <td className="p-2 font-mono text-[10px]">{r.period}</td>
+                        <td className="p-2 font-mono text-xs">{r.period}</td>
                         <td className="p-2 font-semibold">{r.employee_name}</td>
                         <td className="p-2 text-right">{formatCurrency(r.gross_pay)}</td>
                         <td className="p-2 text-right text-red-600">-{formatCurrency(r.deductions)}</td>
                         <td className="p-2 text-right font-bold text-[color:var(--green)]">{formatCurrency(r.net_pay)}</td>
                         <td className="p-2 text-center">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[color:var(--surface-cream)] text-[color:var(--green)] uppercase">
+                          <span className="px-2 py-0.5 rounded text-xs font-bold bg-[color:var(--surface-cream)] text-[color:var(--green)] uppercase">
                             {r.status}
                           </span>
                         </td>

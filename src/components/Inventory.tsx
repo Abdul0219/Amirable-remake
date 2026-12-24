@@ -89,8 +89,8 @@ export const Inventory: React.FC<InventoryProps> = ({
           <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-1">Record Stock Movement</h3>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Select Item</label>
-            <select
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-select-item-0">Select Item</label>
+            <select id="inventory-select-item-0"
               value={selectedItemId}
               onChange={e => setSelectedItemId(Number(e.target.value))}
               className="w-full p-2 border border-gray-300 rounded"
@@ -105,8 +105,8 @@ export const Inventory: React.FC<InventoryProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Movement Type</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-movement-type-1">Movement Type</label>
+              <select id="inventory-movement-type-1"
                 value={movType}
                 onChange={e => setMovType(e.target.value as 'IN' | 'OUT')}
                 className="w-full p-2 border border-gray-300 rounded"
@@ -117,8 +117,8 @@ export const Inventory: React.FC<InventoryProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Quantity</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-quantity-2">Quantity</label>
+              <input id="inventory-quantity-2"
                 type="number"
                 min="1"
                 value={movQty}
@@ -130,8 +130,8 @@ export const Inventory: React.FC<InventoryProps> = ({
 
           {movType === 'OUT' && (
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Issue to Department</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-issue-to-department-3">Issue to Department</label>
+              <select id="inventory-issue-to-department-3"
                 value={destination}
                 onChange={e => setDestination(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"
@@ -144,8 +144,8 @@ export const Inventory: React.FC<InventoryProps> = ({
           )}
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Notes / Remarks</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-notes-remarks-4">Notes / Remarks</label>
+            <input id="inventory-notes-remarks-4"
               type="text"
               value={notes}
               onChange={e => setNotes(e.target.value)}
@@ -167,8 +167,8 @@ export const Inventory: React.FC<InventoryProps> = ({
           <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-1">Create Stock Item</h3>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Item Name *</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-item-name-5">Item Name *</label>
+            <input id="inventory-item-name-5"
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -179,8 +179,8 @@ export const Inventory: React.FC<InventoryProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Category</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-category-6">Category</label>
+              <select id="inventory-category-6"
                 value={category}
                 onChange={e => setCategory(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"
@@ -192,8 +192,8 @@ export const Inventory: React.FC<InventoryProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Reorder Alert Level</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-reorder-alert-level-7">Reorder Alert Level</label>
+              <input id="inventory-reorder-alert-level-7"
                 type="number"
                 value={reorder}
                 onChange={e => setReorder(Number(e.target.value))}
@@ -204,8 +204,8 @@ export const Inventory: React.FC<InventoryProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Initial Qty</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-initial-qty-8">Initial Qty</label>
+              <input id="inventory-initial-qty-8"
                 type="number"
                 value={quantity}
                 onChange={e => setQuantity(Number(e.target.value))}
@@ -214,8 +214,8 @@ export const Inventory: React.FC<InventoryProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Unit Cost (â‚¦)</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="inventory-unit-cost-9">Unit Cost (₦)</label>
+              <input id="inventory-unit-cost-9"
                 type="number"
                 value={cost}
                 onChange={e => setCost(Number(e.target.value))}
@@ -237,7 +237,7 @@ export const Inventory: React.FC<InventoryProps> = ({
       <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden p-4 space-y-2">
         <h3 className="font-semibold text-xs text-[color:var(--brand)]">Stock Inventory Status</h3>
         <table className="w-full text-xs text-left">
-          <thead className="bg-[color:var(--brand)] text-white">
+          <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
             <tr>
               <th className="p-2.5">Item Name</th>
               <th className="p-2.5">Category</th>
@@ -248,7 +248,14 @@ export const Inventory: React.FC<InventoryProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {stockItems.map(s => {
+            {stockItems.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-gray-500">
+                  No stock items recorded yet. Add items using the form above.
+                </td>
+              </tr>
+            ) : (
+            stockItems.map(s => {
               const isLow = s.quantity <= s.reorder_level;
               return (
                 <tr key={s.id} className="hover:bg-[color:var(--surface-cream)]">
@@ -259,19 +266,20 @@ export const Inventory: React.FC<InventoryProps> = ({
                   <td className="p-2.5 text-right font-bold">{formatCurrency(s.quantity * s.unit_cost)}</td>
                   <td className="p-2.5 text-center">
                     {isLow ? (
-                      <span className="inline-flex items-center gap-1 text-[color:var(--red)] bg-[color:var(--surface-cream)] px-2 py-0.5 rounded text-[10px] font-bold">
+                      <span className="inline-flex items-center gap-1 text-[color:var(--red)] bg-[color:var(--surface-cream)] px-2 py-0.5 rounded text-xs font-bold">
                         <AlertTriangle className="w-3 h-3" />
                         REORDER
                       </span>
                     ) : (
-                      <span className="text-[color:var(--green)] bg-[color:var(--surface-cream)] px-2 py-0.5 rounded text-[10px] font-bold">
+                      <span className="text-[color:var(--green)] bg-[color:var(--surface-cream)] px-2 py-0.5 rounded text-xs font-bold">
                         OK
                       </span>
                     )}
                   </td>
                 </tr>
               );
-            })}
+            })
+            )}
           </tbody>
         </table>
       </div>

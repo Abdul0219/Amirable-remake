@@ -82,8 +82,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
           <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-1">Post Journal Entry</h3>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Transaction Date</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-transaction-date-0">Transaction Date</label>
+            <input id="generalledger-transaction-date-0"
               type="date"
               value={date}
               onChange={e => setDate(e.target.value)}
@@ -92,8 +92,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Description *</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-description-1">Description *</label>
+            <input id="generalledger-description-1"
               type="text"
               value={desc}
               onChange={e => setDesc(e.target.value)}
@@ -104,8 +104,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Debit Account</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-debit-account-2">Debit Account</label>
+              <select id="generalledger-debit-account-2"
                 value={debit}
                 onChange={e => setDebit(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"
@@ -117,8 +117,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Credit Account</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-credit-account-3">Credit Account</label>
+              <select id="generalledger-credit-account-3"
                 value={credit}
                 onChange={e => setCredit(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"
@@ -131,8 +131,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Amount (â‚¦) *</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-amount-4">Amount (₦) *</label>
+            <input id="generalledger-amount-4"
               type="number"
               value={amount}
               onChange={e => setAmount(e.target.value)}
@@ -154,8 +154,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Account Code *</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-account-code-5">Account Code *</label>
+              <input id="generalledger-account-code-5"
                 type="text"
                 value={code}
                 onChange={e => setCode(e.target.value)}
@@ -164,8 +164,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
               />
             </div>
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Type</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-type-6">Type</label>
+              <select id="generalledger-type-6"
                 value={accType}
                 onChange={e => setAccType(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"
@@ -180,8 +180,8 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Account Name *</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="generalledger-account-name-7">Account Name *</label>
+            <input id="generalledger-account-name-7"
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -203,7 +203,7 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
       <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden p-4 space-y-2">
         <h3 className="font-semibold text-xs text-[color:var(--brand)]">Chart of Accounts Directory</h3>
         <table className="w-full text-xs text-left">
-          <thead className="bg-[color:var(--brand)] text-white">
+          <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
             <tr>
               <th className="p-2.5">Code</th>
               <th className="p-2.5">Account Name</th>

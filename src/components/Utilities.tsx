@@ -376,8 +376,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
         <form onSubmit={handleSaveSystemSettings} className="bg-white p-6 rounded-lg border border-[color:var(--border-beige)] shadow-sm space-y-4 text-xs">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Hotel / Organization Name *</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-hotel-organization-name-0">Hotel / Organization Name *</label>
+              <input id="utilities-hotel-organization-name-0"
                 type="text"
                 value={hotelName}
                 onChange={e => setHotelName(e.target.value)}
@@ -386,8 +386,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Phone Number(s)</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-phone-number-s-1">Phone Number(s)</label>
+              <input id="utilities-phone-number-s-1"
                 type="text"
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
@@ -396,8 +396,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
             </div>
 
             <div className="md:col-span-2">
-              <label className="block font-semibold text-gray-700 mb-1">Hotel Physical Address</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-hotel-physical-address-2">Hotel Physical Address</label>
+              <input id="utilities-hotel-physical-address-2"
                 type="text"
                 value={address}
                 onChange={e => setAddress(e.target.value)}
@@ -406,23 +406,23 @@ export const Utilities: React.FC<UtilitiesProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Operating Currency</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-operating-currency-3">Operating Currency</label>
+              <select id="utilities-operating-currency-3"
                 value={currency}
                 onChange={e => setCurrency(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"
               >
-                <option value="NAIRA">NAIRA (â‚¦)</option>
+                <option value="NAIRA">NAIRA (₦)</option>
                 <option value="USD">US DOLLAR ($)</option>
                 <option value="GBP">POUND STERLING (£)</option>
-                <option value="EUR">EURO (â‚¬)</option>
+                <option value="EUR">EURO (€)</option>
                 <option value="CFA">CFA FRANC</option>
               </select>
             </div>
 
             <div className="md:col-span-2">
-              <label className="block font-semibold text-gray-700 mb-1">Receipt Footer Policy Text</label>
-              <textarea
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-receipt-footer-policy-text-4">Receipt Footer Policy Text</label>
+              <textarea id="utilities-receipt-footer-policy-text-4"
                 rows={2}
                 value={footerText}
                 onChange={e => setFooterText(e.target.value)}
@@ -504,7 +504,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
           </div>
 
           <table className="w-full text-xs text-left">
-            <thead className="bg-[color:var(--brand)] text-white">
+            <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
               <tr>
                 <th className="p-2.5">#</th>
                 <th className="p-2.5">Option Name</th>
@@ -568,9 +568,9 @@ export const Utilities: React.FC<UtilitiesProps> = ({
         </div>
 
         {/* Users Roster */}
-        <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden">
+        <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-[color:var(--brand)] text-white">
+            <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
               <tr>
                 <th className="p-3">Username</th>
                 <th className="p-3">Full Name</th>
@@ -588,7 +588,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                   <td className="p-3">{u.role}</td>
                   <td className="p-3 text-center">
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
                         u.status === 'Active' ? 'bg-[color:var(--surface-cream)] text-[color:var(--green)]' : 'bg-[color:var(--surface-cream)] text-[color:var(--red)]'
                       }`}
                     >
@@ -601,7 +601,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                       <div className="flex justify-center gap-2">
                         <button
                           onClick={() => toggleUserStatus(u.id)}
-                          className={`px-2.5 py-1 rounded text-[10px] font-bold text-white ${
+                          className={`px-2.5 py-1 rounded text-xs font-bold text-white ${
                             u.status === 'Active' ? 'bg-[color:var(--red)] hover:bg-[color:var(--red-dark)]' : 'bg-[color:var(--green)] hover:bg-[color:var(--green-dark)]'
                           }`}
                         >
@@ -609,7 +609,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                         </button>
                         <button
                           onClick={() => resetUserLockout(u.id)}
-                          className="px-2.5 py-1 bg-[color:var(--gold)] text-white rounded text-[10px] font-bold hover:bg-[color:var(--gold-dark)]"
+                          className="px-2.5 py-1 bg-[color:var(--gold)] text-white rounded text-xs font-bold hover:bg-[color:var(--gold-dark)]"
                         >
                           Reset Pass
                         </button>
@@ -632,8 +632,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
 
               <form onSubmit={handleCreateUser} className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Username *</label>
-                  <input
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-username-5">Username *</label>
+                  <input id="utilities-username-5"
                     type="text"
                     value={newUsername}
                     onChange={e => setNewUsername(e.target.value)}
@@ -643,8 +643,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Full Name *</label>
-                  <input
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-full-name-6">Full Name *</label>
+                  <input id="utilities-full-name-6"
                     type="text"
                     value={newFullname}
                     onChange={e => setNewFullname(e.target.value)}
@@ -654,8 +654,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Password *</label>
-                  <input
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-password-7">Password *</label>
+                  <input id="utilities-password-7"
                     type="password"
                     autoComplete="new-password"
                     value={newPassword}
@@ -666,8 +666,8 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Assign Role</label>
-                  <select
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="utilities-assign-role-8">Assign Role</label>
+                  <select id="utilities-assign-role-8"
                     value={newRole}
                     onChange={e => setNewRole(e.target.value)}
                     className="w-full p-2 border border-gray-300 rounded"
@@ -749,20 +749,20 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                   <h3 className="font-serif font-bold text-sm flex items-center gap-2">
                     <Shield className="w-4 h-4 text-[color:var(--gold)]" />
                     {role}
-                    <span className="text-[10px] font-semibold bg-white/15 rounded px-2 py-0.5">
+                    <span className="text-xs font-semibold bg-white/15 rounded px-2 py-0.5">
                       {rolePerms.length} / {roleCatalog.length} permissions
                     </span>
                   </h3>
                   <div className="flex gap-2">
                     <button
                       onClick={() => setRoleAll(role, true)}
-                      className="text-[10px] px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded font-bold"
+                      className="text-xs px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded font-bold"
                     >
                       Grant All
                     </button>
                     <button
                       onClick={() => setRoleAll(role, false)}
-                      className="text-[10px] px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded font-bold"
+                      className="text-xs px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded font-bold"
                     >
                       Revoke All
                     </button>
@@ -774,7 +774,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                     const perms = roleCatalog.filter(p => p.group === group);
                     return (
                       <div key={group}>
-                        <h4 className="text-[11px] font-bold text-[color:var(--brand)] uppercase tracking-wide border-b border-gray-100 pb-1 mb-2">
+                        <h4 className="text-xs font-bold text-[color:var(--brand)] uppercase tracking-wide border-b border-gray-100 pb-1 mb-2">
                           {group}
                         </h4>
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1.5">
@@ -841,7 +841,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
                 {settings.hotel_name || 'AMIRABLE HOTEL & HOSPITALITY'}
               </h2>
               <p className="text-xs text-slate-300">Offline-First Hotel Management System</p>
-              <p className="text-[11px] text-slate-400 mt-1">Runs entirely on this computer — no internet connection required.</p>
+              <p className="text-xs text-slate-400 mt-1">Runs entirely on this computer — no internet connection required.</p>
             </div>
           </div>
 

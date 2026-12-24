@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useDataStore } from './store/dataStore';
 import { useAuthStore } from './store/authStore';
@@ -22,7 +22,7 @@ import { UnavailableRoomModal } from './components/UnavailableRoomModal';
 import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { LoginModal } from './components/LoginModal';
 import { DialogHost } from './components/DialogHost';
-import { requestConfirm, requestPrompt } from './lib/dialogs';
+import { requestConfirm } from './lib/dialogs';
 
 // Lazy-load heavy screens so the app shell starts fast; vendor libraries
 // (charts, PDF) are fetched only when their screens are opened.
@@ -43,6 +43,8 @@ const Inventory = lazy(() => import('./components/Inventory').then(m => ({ defau
 const Payroll = lazy(() => import('./components/Payroll').then(m => ({ default: m.Payroll })));
 const Utilities = lazy(() => import('./components/Utilities').then(m => ({ default: m.Utilities })));
 const SchemaView = lazy(() => import('./components/SchemaView').then(m => ({ default: m.SchemaView })));
+const AddChargeModal = lazy(() => import('./components/AddChargeModal').then(m => ({ default: m.AddChargeModal })));
+const EditGuestModal = lazy(() => import('./components/EditGuestModal').then(m => ({ default: m.EditGuestModal })));
 
 const persistKeys: [string, () => any][] = [
   ['settings', () => useDataStore.getState().settings],
@@ -83,6 +85,8 @@ export default function App() {
   const toastMsg = useUIStore(s => s.toastMsg);
   const clearToast = useUIStore(s => s.clearToast);
   const theme = useUIStore(s => s.theme);
+  const [chargeRoomId, setChargeRoomId] = useState<number | null>(null);
+  const [editGuestId, setEditGuestId] = useState<number | null>(null);
 
   const rooms = useDataStore(s => s.rooms);
   const folios = useDataStore(s => s.folios);
@@ -875,44 +879,9 @@ export default function App() {
             setActiveModal(null);
             setCurrentPage('checkout-page');
           }}
-          onOpenAddBill={async (rid) => {
-            const folio = folios.find(fl => fl.room_id === rid && fl.status === 'ACTIVE');
-            if (folio) {
-              const desc = await requestPrompt(
-                'Add a folio charge',
-                'Record an additional charge for this checked-in guest.',
-                { label: 'Charge description', placeholder: 'e.g. Dining', confirmLabel: 'Continue' }
-              );
-              if (!desc?.trim()) return;
-              const amt = await requestPrompt(
-                'Add a folio charge',
-                'Enter the amount to add to the guest folio.',
-                { label: 'Amount (₦)', inputType: 'number', placeholder: '0.00', confirmLabel: 'Add charge' }
-              );
-              if (amt && Number(amt) > 0) {
-                const d = useDataStore.getState();
-                d.addCharge({
-                  id: Date.now(),
-                  folio_id: folio.id,
-                  description: desc.trim(),
-                  amount: Number(amt),
-                  charge_type: 'OTHER',
-                  posted_at: todayStr()
-                });
-                d.updateFolio(folio.id, { balance: (folio.balance || 0) + Number(amt) });
-                showToast('Bill charge added to guest folio.', 'success');
-
-                const guest = d.guests.find(g => g.id === folio.guest_id);
-                const guestName = guest ? `${guest.firstname} ${guest.surname}` : 'Guest';
-                const room = rooms.find(r => r.id === rid);
-                const roomNum = room?.room_number || '?';
-                addBillToCalendar({
-                  title: `Bill: ${desc.trim()} — Room ${roomNum} (${formatCurrency(Number(amt))})`,
-                  description: `Guest: ${guestName}\nRoom: ${roomNum}\nFolio: #${folio.folio_number}\nCharge: ${desc.trim()}\nAmount: ${formatCurrency(Number(amt))}\nDate: ${todayStr()}`,
-                  date: todayStr()
-                });
-              }
-            }
+          onOpenAddBill={(rid) => {
+            setChargeRoomId(rid);
+            setActiveModal('add-charge-modal');
           }}
           onOpenAccountStatus={() => setActiveModal('account-status-modal')}
           onOpenRoomTransfer={() => {
@@ -923,19 +892,66 @@ export default function App() {
             setActiveModal(null);
             setCurrentPage('checkout-page');
           }}
-          onEditGuestProfile={async (gid) => {
-            const name = await requestPrompt(
-              'Update guest profile',
-              'Change the guest first name saved in this local hotel database.',
-              { label: 'First name', confirmLabel: 'Save change' }
-            );
-            if (name?.trim()) {
-              useDataStore.getState().updateGuest(gid, { firstname: name.trim() });
-              showToast('Guest profile updated.', 'success');
-            }
+          onEditGuestProfile={(gid) => {
+            setEditGuestId(gid);
+            setActiveModal('edit-guest-modal');
           }}
         />
       )}
+
+      {activeModal === 'add-charge-modal' && chargeRoomId !== null && (() => {
+        const folio = folios.find(fl => fl.room_id === chargeRoomId && fl.status === 'ACTIVE');
+        if (!folio) return null;
+        const guest = guests.find(g => g.id === folio.guest_id);
+        const room = rooms.find(r => r.id === chargeRoomId);
+        return (
+          <AddChargeModal
+            roomNumber={room?.room_number || '?'}
+            guestName={guest ? `${guest.firstname} ${guest.surname}` : 'Guest'}
+            folioNumber={folio.folio_number}
+            currentBalance={folio.balance || 0}
+            onClose={() => setActiveModal('guest-profile')}
+            onSubmit={({ description, amount, chargeType }) => {
+              const d = useDataStore.getState();
+              d.addCharge({
+                id: Date.now(),
+                folio_id: folio.id,
+                description,
+                amount,
+                charge_type: chargeType,
+                posted_at: todayStr()
+              });
+              d.updateFolio(folio.id, { balance: (folio.balance || 0) + amount });
+              showToast('Bill charge added to guest folio.', 'success');
+
+              const guestName = guest ? `${guest.firstname} ${guest.surname}` : 'Guest';
+              const roomNum = room?.room_number || '?';
+              addBillToCalendar({
+                title: `Bill: ${description} — Room ${roomNum} (${formatCurrency(amount)})`,
+                description: `Guest: ${guestName}\nRoom: ${roomNum}\nFolio: #${folio.folio_number}\nCharge: ${description}\nAmount: ${formatCurrency(amount)}\nDate: ${todayStr()}`,
+                date: todayStr()
+              });
+              setActiveModal('guest-profile');
+            }}
+          />
+        );
+      })()}
+
+      {activeModal === 'edit-guest-modal' && editGuestId !== null && (() => {
+        const guest = guests.find(g => g.id === editGuestId);
+        if (!guest) return null;
+        return (
+          <EditGuestModal
+            guest={guest}
+            onClose={() => setActiveModal('guest-profile')}
+            onSubmit={(updates) => {
+              useDataStore.getState().updateGuest(editGuestId, updates);
+              showToast('Guest profile updated.', 'success');
+              setActiveModal('guest-profile');
+            }}
+          />
+        );
+      })()}
 
       {activeModal === 'dirty-room-modal' && selectedRoom && (
         <DirtyRoomModal

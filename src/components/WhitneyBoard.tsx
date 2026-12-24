@@ -40,11 +40,11 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
     return matchesQuery && matchesStatus;
   });
 
-  const STATUS_STYLES: Record<string, { bg: string; text: string; label: string; border: string }> = {
-    VACANT_CLEAN: { bg: '#facc15', text: '#0f172a', label: 'Vacant Clean', border: '#eab308' },
-    VACANT_DIRTY: { bg: '#991b1b', text: '#ffffff', label: 'Vacant Dirty', border: '#7f1d1d' },
-    OCCUPIED: { bg: '#15803d', text: '#ffffff', label: 'Occupied', border: '#166534' },
-    UNAVAILABLE: { bg: '#2563eb', text: '#ffffff', label: 'Unavailable', border: '#1d4ed8' }
+  const STATUS_STYLES: Record<string, { bg: string; text: string; label: string; short: string }> = {
+    VACANT_CLEAN: { bg: 'var(--status-clean-bg)', text: 'var(--status-clean-fg)', label: 'Vacant Clean', short: 'CLEAN' },
+    VACANT_DIRTY: { bg: 'var(--status-dirty-bg)', text: 'var(--status-dirty-fg)', label: 'Vacant Dirty', short: 'DIRTY' },
+    OCCUPIED: { bg: 'var(--status-occupied-bg)', text: 'var(--status-occupied-fg)', label: 'Occupied', short: 'OCC' },
+    UNAVAILABLE: { bg: 'var(--status-unavailable-bg)', text: 'var(--status-unavailable-fg)', label: 'Unavailable', short: 'OUT' }
   };
 
   return (
@@ -56,40 +56,54 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
             <Bed className="w-5 h-5 text-[color:var(--blue-accent)]" />
             Whitney Board
           </h1>
-          <p className="text-[11px] text-slate-500">Real-time room status matrix and housekeeping overview</p>
+          <p className="text-xs text-slate-500">Real-time room status matrix and housekeeping overview</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {/* Status Filter Tabs */}
-          <div className="flex bg-slate-200 border border-slate-300 rounded-xs p-0.5 text-[11px]">
+          <div className="flex bg-slate-200 border border-slate-300 rounded p-0.5 text-xs">
             <button
+              type="button"
+              aria-pressed={statusFilter === 'ALL'}
               onClick={() => setStatusFilter('ALL')}
-              className={`px-2 py-0.5 rounded-xs transition-colors ${
+              className={`px-2 py-0.5 rounded transition-colors ${
                 statusFilter === 'ALL' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-900 hover:bg-slate-300'
               }`}
             >
               All ({rooms.length})
             </button>
             <button
+              type="button"
+              aria-pressed={statusFilter === 'VACANT_CLEAN'}
               onClick={() => setStatusFilter('VACANT_CLEAN')}
-              className={`px-2 py-0.5 rounded-xs transition-colors ${
-                statusFilter === 'VACANT_CLEAN' ? 'bg-[#facc15] text-slate-900 font-bold' : 'text-slate-900 hover:bg-slate-300'
+              className={`px-2 py-0.5 rounded transition-colors ${
+                statusFilter === 'VACANT_CLEAN'
+                  ? 'bg-[color:var(--status-clean-bg)] text-[color:var(--status-clean-fg)] font-bold'
+                  : 'text-slate-900 hover:bg-slate-300'
               }`}
             >
               Clean ({rooms.filter(r => r.status === 'VACANT_CLEAN').length})
             </button>
             <button
+              type="button"
+              aria-pressed={statusFilter === 'OCCUPIED'}
               onClick={() => setStatusFilter('OCCUPIED')}
-              className={`px-2 py-0.5 rounded-xs transition-colors ${
-                statusFilter === 'OCCUPIED' ? 'bg-[color:var(--green)] text-white font-bold' : 'text-slate-900 hover:bg-slate-300'
+              className={`px-2 py-0.5 rounded transition-colors ${
+                statusFilter === 'OCCUPIED'
+                  ? 'bg-[color:var(--status-occupied-bg)] text-[color:var(--status-occupied-fg)] font-bold'
+                  : 'text-slate-900 hover:bg-slate-300'
               }`}
             >
               Occupied ({rooms.filter(r => r.status === 'OCCUPIED').length})
             </button>
             <button
+              type="button"
+              aria-pressed={statusFilter === 'VACANT_DIRTY'}
               onClick={() => setStatusFilter('VACANT_DIRTY')}
-              className={`px-2 py-0.5 rounded-xs transition-colors ${
-                statusFilter === 'VACANT_DIRTY' ? 'bg-[color:var(--red)] text-white font-bold' : 'text-slate-900 hover:bg-slate-300'
+              className={`px-2 py-0.5 rounded transition-colors ${
+                statusFilter === 'VACANT_DIRTY'
+                  ? 'bg-[color:var(--status-dirty-bg)] text-[color:var(--status-dirty-fg)] font-bold'
+                  : 'text-slate-900 hover:bg-slate-300'
               }`}
             >
               Dirty ({rooms.filter(r => r.status === 'VACANT_DIRTY').length})
@@ -98,22 +112,23 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
 
           {/* Search Box */}
           <div className="relative flex-1 sm:w-48">
-            <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-slate-500" />
+            <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-slate-500" aria-hidden="true" />
             <input
               type="text"
+              aria-label="Filter rooms"
               placeholder="Filter rooms..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-7 pr-2 py-1 text-xs bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full pl-7 pr-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:border-[color:var(--accent)] focus:ring-1 focus:ring-[color:var(--accent)]"
             />
           </div>
 
           {isAdmin && onAddRoomClick && (
             <button
               onClick={onAddRoomClick}
-              className="flex items-center gap-1 px-2.5 py-1 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white text-xs font-semibold rounded-xs transition-colors shadow-2xs"
+              className="flex items-center gap-1 px-2.5 py-1 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white text-xs font-semibold rounded transition-colors shadow-xs"
             >
-              <PlusCircle className="w-3.5 h-3.5" />
+              <PlusCircle className="w-3.5 h-3.5" aria-hidden="true" />
               Add Room
             </button>
           )}
@@ -122,10 +137,10 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
 
       {/* Room Grid */}
       {filteredRooms.length === 0 ? (
-        <div className="bg-white border border-slate-300 rounded-xs p-8 text-center text-slate-500">
+        <div className="bg-white border border-slate-300 rounded p-8 text-center text-slate-500">
           <AlertCircle className="w-8 h-8 mx-auto text-slate-400 mb-2" />
           <p className="text-xs font-semibold text-slate-700">No rooms match filter criteria.</p>
-          <p className="text-[11px] text-slate-500 mt-1">Try clearing search filters or add new rooms from Room Data.</p>
+          <p className="text-xs text-slate-500 mt-1">Try clearing search filters or add new rooms from Room Data.</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2">
@@ -137,36 +152,45 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
             return (
               <div
                 key={room.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Room ${room.room_number}, ${style.label}${guest ? `, guest ${guest.firstname} ${guest.surname}` : ''}`}
                 onClick={() => onRoomClick(room)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onRoomClick(room);
+                  }
+                }}
                 style={{ backgroundColor: style.bg, color: style.text }}
-                className="relative rounded-xs p-2 min-h-[96px] cursor-pointer shadow-2xs hover:shadow-md transition-all border border-black/20 flex flex-col justify-between select-none group"
+                className="relative rounded p-2 min-h-[96px] cursor-pointer shadow-xs hover:shadow-md transition-all border border-black/20 flex flex-col justify-between select-none"
               >
                 {/* Room ID Tag */}
                 <div>
-                  <div className="font-bold text-[11px] tracking-tight opacity-95">
+                  <div className="font-bold text-xs tracking-tight opacity-95">
                     Rm {room.room_number}
                   </div>
-                  <div className="font-extrabold text-xs mt-0.5">
+                  <div className="font-extrabold text-sm mt-0.5">
                     {folio ? formatCurrency(folio.balance) : formatCurrency(room.rate)}
                   </div>
                 </div>
 
                 {/* Guest Name if Occupied */}
                 {guest ? (
-                  <div className="text-[11px] font-semibold truncate my-0.5 flex items-center gap-1 opacity-95">
-                    <User className="w-3 h-3 shrink-0" />
+                  <div className="text-xs font-semibold truncate my-0.5 flex items-center gap-1 opacity-95">
+                    <User className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span className="truncate">{guest.firstname} {guest.surname}</span>
                   </div>
                 ) : (
-                  <div className="text-[10px] font-medium opacity-80 my-0.5">
+                  <div className="text-xs font-medium opacity-80 my-0.5">
                     {style.label}
                   </div>
                 )}
 
                 {/* Room Number Footer */}
-                <div className="flex justify-end items-end text-[11px] font-bold border-t border-black/15 pt-0.5 mt-0.5 opacity-90">
-                  <span className="text-[9px] uppercase px-1 rounded-xs bg-black/15 font-mono">
-                    {room.status === 'VACANT_CLEAN' ? 'CLEAN' : room.status === 'OCCUPIED' ? 'OCC' : room.status === 'VACANT_DIRTY' ? 'DIRTY' : 'OUT'}
+                <div className="flex justify-end items-end border-t border-black/15 pt-0.5 mt-0.5 opacity-90">
+                  <span className="text-xs uppercase px-1 rounded-sm bg-black/15 font-mono">
+                    {style.short}
                   </span>
                 </div>
               </div>

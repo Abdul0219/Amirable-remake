@@ -5,6 +5,15 @@ import { requestConfirm } from '../lib/dialogs';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
+import { useTableSort } from '../lib/tableSort';
+
+const GUEST_SORT = {
+  guest_id: (g: Guest) => g.guest_id,
+  name: (g: Guest) => `${g.firstname} ${g.surname}`,
+  designation: (g: Guest) => g.designation || '',
+  nationality: (g: Guest) => g.nationality || '',
+  phone: (g: Guest) => g.phone || '',
+} as const;
 
 interface GuestListProps {}
 
@@ -37,6 +46,8 @@ export const GuestList: React.FC<GuestListProps> = () => {
       g.guest_id.toLowerCase().includes(q)
     );
   });
+
+  const { sorted: sortedGuests, sortBy, indicator, ariaSort } = useTableSort(filteredGuests, GUEST_SORT);
 
   const openEdit = (g: Guest) => {
     setEditGuest(g);
@@ -151,12 +162,12 @@ export const GuestList: React.FC<GuestListProps> = () => {
             <form onSubmit={handleAddSubmit} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Designation</label>
-                  <input type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-designation-0">Designation</label>
+                  <input id="guestlist-designation-0" type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Sex</label>
-                  <select value={sex} onChange={e => setSex(e.target.value)} className="w-full p-2 border border-gray-300 rounded">
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-sex-1">Sex</label>
+                  <select id="guestlist-sex-1" value={sex} onChange={e => setSex(e.target.value)} className="w-full p-2 border border-gray-300 rounded">
                     <option value="M">Male</option>
                     <option value="F">Female</option>
                   </select>
@@ -164,27 +175,27 @@ export const GuestList: React.FC<GuestListProps> = () => {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">First Name *</label>
-                  <input type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-first-name-2">First Name *</label>
+                  <input id="guestlist-first-name-2" type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Surname *</label>
-                  <input type="text" value={surname} onChange={e => setSurname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-surname-3">Surname *</label>
+                  <input id="guestlist-surname-3" type="text" value={surname} onChange={e => setSurname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Phone Number</label>
-                  <input type="text" value={phone} onChange={e => setPhone(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-phone-number-4">Phone Number</label>
+                  <input id="guestlist-phone-number-4" type="text" value={phone} onChange={e => setPhone(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Nationality</label>
-                  <input type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-nationality-5">Nationality</label>
+                  <input id="guestlist-nationality-5" type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Address</label>
-                <input type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-address-6">Address</label>
+                <input id="guestlist-address-6" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t">
                 <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 border border-gray-300 rounded text-gray-700">Cancel</button>
@@ -208,12 +219,12 @@ export const GuestList: React.FC<GuestListProps> = () => {
             <form onSubmit={handleEditSubmit} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Designation</label>
-                  <input type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-designation-7">Designation</label>
+                  <input id="guestlist-designation-7" type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Sex</label>
-                  <select value={sex} onChange={e => setSex(e.target.value)} className="w-full p-2 border border-gray-300 rounded">
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-sex-8">Sex</label>
+                  <select id="guestlist-sex-8" value={sex} onChange={e => setSex(e.target.value)} className="w-full p-2 border border-gray-300 rounded">
                     <option value="M">Male</option>
                     <option value="F">Female</option>
                   </select>
@@ -221,27 +232,27 @@ export const GuestList: React.FC<GuestListProps> = () => {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">First Name *</label>
-                  <input type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-first-name-9">First Name *</label>
+                  <input id="guestlist-first-name-9" type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Surname *</label>
-                  <input type="text" value={surname} onChange={e => setSurname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-surname-10">Surname *</label>
+                  <input id="guestlist-surname-10" type="text" value={surname} onChange={e => setSurname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Phone Number</label>
-                  <input type="text" value={phone} onChange={e => setPhone(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-phone-number-11">Phone Number</label>
+                  <input id="guestlist-phone-number-11" type="text" value={phone} onChange={e => setPhone(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Nationality</label>
-                  <input type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-nationality-12">Nationality</label>
+                  <input id="guestlist-nationality-12" type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Address</label>
-                <input type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
+                <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-address-13">Address</label>
+                <input id="guestlist-address-13" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t">
                 <button type="button" onClick={() => setEditGuest(null)} className="px-4 py-2 border border-gray-300 rounded text-gray-700">Cancel</button>
@@ -252,29 +263,39 @@ export const GuestList: React.FC<GuestListProps> = () => {
         </div>
       )}
 
-      <div className="bg-white rounded border border-[color:var(--border-beige)] shadow-sm overflow-hidden">
+      <div className="bg-white rounded border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
         <table className="w-full text-xs text-left">
-          <thead className="bg-[color:var(--brand)] text-white font-semibold">
+          <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white font-semibold">
             <tr>
-              <th className="p-3">Guest ID</th>
-              <th className="p-3">Full Name</th>
+              <th className="p-3" aria-sort={ariaSort('guest_id')}>
+                <button type="button" onClick={() => sortBy('guest_id')} className="inline-flex items-center gap-1 hover:underline">Guest ID <span aria-hidden="true">{indicator('guest_id')}</span></button>
+              </th>
+              <th className="p-3" aria-sort={ariaSort('name')}>
+                <button type="button" onClick={() => sortBy('name')} className="inline-flex items-center gap-1 hover:underline">Full Name <span aria-hidden="true">{indicator('name')}</span></button>
+              </th>
               <th className="p-3">Sex</th>
-              <th className="p-3">Designation</th>
-              <th className="p-3">Nationality</th>
-              <th className="p-3">Phone Number</th>
+              <th className="p-3" aria-sort={ariaSort('designation')}>
+                <button type="button" onClick={() => sortBy('designation')} className="inline-flex items-center gap-1 hover:underline">Designation <span aria-hidden="true">{indicator('designation')}</span></button>
+              </th>
+              <th className="p-3" aria-sort={ariaSort('nationality')}>
+                <button type="button" onClick={() => sortBy('nationality')} className="inline-flex items-center gap-1 hover:underline">Nationality <span aria-hidden="true">{indicator('nationality')}</span></button>
+              </th>
+              <th className="p-3" aria-sort={ariaSort('phone')}>
+                <button type="button" onClick={() => sortBy('phone')} className="inline-flex items-center gap-1 hover:underline">Phone Number <span aria-hidden="true">{indicator('phone')}</span></button>
+              </th>
               <th className="p-3">Address</th>
               {isAdmin && <th className="p-3 text-center">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {filteredGuests.length === 0 ? (
+            {sortedGuests.length === 0 ? (
               <tr>
                 <td colSpan={isAdmin ? 8 : 7} className="p-8 text-center text-gray-500">
                   No guest records found.
                 </td>
               </tr>
             ) : (
-              filteredGuests.map(g => (
+              sortedGuests.map(g => (
                 <tr key={g.id} className="hover:bg-[color:var(--surface-cream)]">
                   <td className="p-3 font-mono font-bold text-[color:var(--brand)]">{g.guest_id}</td>
                   <td className="p-3 font-medium">

@@ -45,13 +45,17 @@ export const Header: React.FC<HeaderProps> = () => {
   const [activeMenu, setActiveMenu] = useState<number | null>(null);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const menubarRef = useRef<HTMLDivElement>(null);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
 
   // Close any open menus when clicking or pressing Escape outside the menu bar,
   // and handle the global keyboard shortcuts shown in the Process menu.
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
-      if (menubarRef.current && !menubarRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (menubarRef.current && !menubarRef.current.contains(target)) {
         setActiveMenu(null);
+      }
+      if (themeMenuRef.current && !themeMenuRef.current.contains(target)) {
         setThemeMenuOpen(false);
       }
     };
@@ -212,25 +216,25 @@ export const Header: React.FC<HeaderProps> = () => {
   return (
     <header className="flex flex-col select-none bg-[color:var(--header-bg)] text-white border-b border-slate-700">
       {/* Top Bar */}
-      <div className="flex items-center justify-between px-3 py-1 border-b border-slate-700 bg-slate-900 text-xs">
+      <div className="flex items-center justify-between px-3 py-1 border-b border-slate-700 bg-[color:var(--chrome-bg)] text-xs">
         <div className="flex items-center gap-2">
           {/* Corporate Amirable Logo */}
           <img
             src="/logo.jpg"
             alt="Amirable Hotel & Hospitality Logo"
-            className="h-7 w-auto object-contain bg-white rounded-xs p-0.5 border border-slate-600 shrink-0"
+            className="h-7 w-auto object-contain bg-white rounded p-0.5 border border-slate-600 shrink-0"
           />
-          <span className="font-bold text-sm text-slate-100 tracking-wide uppercase">
+          <span className="font-bold text-sm text-[color:var(--chrome-strong)] tracking-wide uppercase">
             {settings.hotel_name || 'Amirable Hotel & Hospitality'}
           </span>
-          <span className="text-[11px] text-slate-400 hidden sm:inline ml-2 border-l border-slate-700 pl-2">
+          <span className="text-xs text-[color:var(--chrome-fg)] hidden sm:inline ml-2 border-l border-slate-700 pl-2">
             Offline Hotel Management System
           </span>
           <span
             role="status"
             aria-live="polite"
             title={saveError ? saveError : 'Your data is saved locally on this computer and works without an internet connection.'}
-            className={`hidden md:inline-flex items-center gap-1.5 ml-2 rounded border px-2 py-0.5 text-[10px] font-semibold ${
+            className={`hidden md:inline-flex items-center gap-1.5 ml-2 rounded border px-2 py-0.5 text-xs font-semibold ${
               saveError
                 ? 'border-rose-500/60 bg-rose-950 text-rose-300'
                 : 'border-emerald-600/50 bg-emerald-950/60 text-emerald-300'
@@ -249,26 +253,26 @@ export const Header: React.FC<HeaderProps> = () => {
         </div>
 
         {/* User Info & Actions */}
-        <div className="flex items-center gap-2.5 text-[11px]">
+        <div className="flex items-center gap-2.5 text-xs">
           {currentUser && (
-            <div style={{ backgroundColor: 'rgba(30,41,59,0.8)', color: '#E2E8F0', borderColor: '#334155' }} className="flex items-center gap-1.5 px-2 py-0.5 rounded border">
-              <Shield style={{ color: '#60A5FA' }} className="w-3 h-3" />
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded border bg-[color:var(--chrome-chip-bg)] text-[color:var(--chrome-chip-fg)] border-[color:var(--chrome-chip-border)]">
+              <Shield className="w-3 h-3 text-[color:var(--chrome-link)]" aria-hidden="true" />
               <span>
                 <strong>{currentUser.username}</strong> ({currentUser.role})
               </span>
             </div>
           )}
-          <div className="relative">
+          <div className="relative" ref={themeMenuRef}>
             <button
               onClick={() => setThemeMenuOpen(o => !o)}
+              aria-label="Choose theme"
               aria-haspopup="menu"
               aria-expanded={themeMenuOpen}
               aria-controls="theme-menu"
-              style={{ backgroundColor: 'rgba(30,41,59,0.8)', color: '#D1D5DB', borderColor: '#334155' }}
-              className="flex items-center gap-1 px-2 py-0.5 rounded border transition-colors hover:bg-slate-700 hover:text-white"
+              className="flex items-center gap-1 px-2 py-0.5 rounded border bg-[color:var(--chrome-chip-bg)] text-[color:var(--chrome-chip-muted)] border-[color:var(--chrome-chip-border)] transition-colors hover:text-white"
               title="Choose theme (all users)"
             >
-              <Palette style={{ color: '#C8A45C' }} className="w-3 h-3" />
+              <Palette className="w-3 h-3 text-[color:var(--gold)]" aria-hidden="true" />
               <span className="hidden lg:inline">Theme</span>
             </button>
             {themeMenuOpen && (
@@ -276,8 +280,7 @@ export const Header: React.FC<HeaderProps> = () => {
                 id="theme-menu"
                 role="menu"
                 aria-label="Choose theme"
-                style={{ backgroundColor: '#FFFFFF', color: '#1E293B', borderColor: '#CBD5E1' }}
-                className="absolute top-full right-0 mt-1 border shadow-xl py-1 min-w-[160px] rounded z-[100]"
+                className="absolute top-full right-0 mt-1 border shadow-xl py-1 min-w-[160px] rounded z-[100] bg-[color:var(--popover-bg)] text-[color:var(--popover-fg)] border-[color:var(--popover-border)]"
                 onMouseLeave={() => setThemeMenuOpen(false)}
               >
                 {THEME_OPTIONS.map(opt => (
@@ -289,15 +292,14 @@ export const Header: React.FC<HeaderProps> = () => {
                       setTheme(opt.id);
                       setThemeMenuOpen(false);
                     }}
-                    style={{
-                      backgroundColor: theme === opt.id ? '#EFF6FF' : 'transparent',
-                      color: theme === opt.id ? '#1E40AF' : '#1E293B',
-                      fontWeight: theme === opt.id ? 700 : 400,
-                    }}
-                    className="w-full text-left px-3 py-2 flex justify-between items-center text-sm hover:bg-[color:var(--surface-cream)] transition-colors"
+                    className={`w-full text-left px-3 py-2 flex justify-between items-center text-sm transition-colors hover:bg-[color:var(--popover-hover)] ${
+                      theme === opt.id
+                        ? 'bg-[color:var(--popover-selected-bg)] text-[color:var(--popover-selected-fg)] font-semibold'
+                        : ''
+                    }`}
                   >
                     <span>{opt.name}</span>
-                    {theme === opt.id && <span style={{ color: '#2563EB' }}>&#10003;</span>}
+                    {theme === opt.id && <span className="text-[color:var(--check-mark)]">&#10003;</span>}
                   </button>
                 ))}
               </div>
@@ -305,20 +307,20 @@ export const Header: React.FC<HeaderProps> = () => {
           </div>
           <button
             onClick={() => setShowChangePassPrompt(true)}
-            style={{ color: '#D1D5DB' }}
-            className="flex items-center gap-1 hover:text-white transition-colors"
+            className="flex items-center gap-1 text-[color:var(--chrome-chip-muted)] hover:text-white transition-colors"
             title="Change Password"
+            aria-label="Change Password"
           >
-            <KeyRound className="w-3 h-3" style={{ color: '#9CA3AF' }} />
+            <KeyRound className="w-3 h-3 text-[color:var(--chrome-icon-muted)]" aria-hidden="true" />
             <span className="hidden md:inline">Password</span>
           </button>
           <button
             onClick={handleLogout}
-            style={{ color: '#FCA5A5' }}
-            className="flex items-center gap-1 hover:text-red-100 transition-colors ml-1"
+            className="flex items-center gap-1 text-[color:var(--chrome-danger)] hover:text-red-100 transition-colors ml-1"
             title="Logout"
+            aria-label="Logout"
           >
-            <LogOut className="w-3 h-3" />
+            <LogOut className="w-3 h-3" aria-hidden="true" />
             <span className="hidden md:inline">Logout</span>
           </button>
         </div>
@@ -359,13 +361,17 @@ export const Header: React.FC<HeaderProps> = () => {
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight') openNextMenu(idx, 1);
                   if (e.key === 'ArrowLeft') openNextMenu(idx, -1);
-                  if (e.key === 'ArrowDown' && !isOpen) setActiveMenu(idx);
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setActiveMenu(idx);
+                    window.setTimeout(() => {
+                      document.getElementById(menuId)?.querySelector<HTMLButtonElement>('button[role="menuitem"]')?.focus();
+                    }, 0);
+                  }
                 }}
-                style={{
-                  color: isOpen ? '#FFFFFF' : '#E2E8F0',
-                  backgroundColor: isOpen ? '#2563EB' : 'transparent',
-                }}
-                className="px-2.5 py-1 transition-colors text-xs font-medium hover:bg-slate-700 hover:text-white"
+                className={`px-2.5 py-1 transition-colors text-xs font-medium hover:bg-slate-700 hover:text-white ${
+                  isOpen ? 'text-white bg-[color:var(--accent)]' : 'text-[color:var(--chrome-strong)]'
+                }`}
               >
                 {menu.label}
               </button>
@@ -375,8 +381,7 @@ export const Header: React.FC<HeaderProps> = () => {
                   id={menuId}
                   role="menu"
                   aria-label={menu.label}
-                  style={{ backgroundColor: '#FFFFFF', color: '#1E293B', borderColor: '#CBD5E1' }}
-                  className="absolute top-full left-0 border shadow-xl py-1 min-w-[210px] rounded z-50"
+                  className="absolute top-full left-0 border shadow-xl py-1 min-w-[210px] rounded z-50 bg-[color:var(--popover-bg)] text-[color:var(--popover-fg)] border-[color:var(--popover-border)]"
                   onMouseLeave={() => setActiveMenu(null)}
                 >
                   {visibleItems.map((item, itemIdx) => {
@@ -399,18 +404,25 @@ export const Header: React.FC<HeaderProps> = () => {
                           }
                         }}
                         onKeyDown={(e) => {
-                          if (e.key === 'Escape') setActiveMenu(null);
-                          if (e.key === 'ArrowDown') {
-                            const next = (e.currentTarget as HTMLElement).parentElement?.querySelector<HTMLButtonElement>('button[role="menuitem"]:not([aria-haspopup])');
-                            next?.focus();
+                          if (e.key === 'Escape') {
+                            setActiveMenu(null);
+                            return;
+                          }
+                          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            const siblings = Array.from(
+                              (e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') || []
+                            );
+                            const current = siblings.indexOf(e.currentTarget as HTMLButtonElement);
+                            const nextIdx = (current + (e.key === 'ArrowDown' ? 1 : -1) + siblings.length) % siblings.length;
+                            siblings[nextIdx]?.focus();
                           }
                         }}
-                        className="w-full text-left px-3 py-1.5 hover:bg-[color:var(--surface-cream)] cursor-pointer flex justify-between items-center text-xs transition-colors"
-                        style={{ color: '#1E293B' }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-[color:var(--popover-hover)] cursor-pointer flex justify-between items-center text-xs transition-colors"
                       >
                         <span>{item.label}</span>
                         {item.shortcut && (
-                          <span style={{ color: '#6B7280', fontSize: '10px' }} className="font-mono ml-2">{item.shortcut}</span>
+                          <span className="font-mono ml-2 text-[color:var(--popover-muted)]">{item.shortcut}</span>
                         )}
                       </button>
                     );
@@ -423,7 +435,7 @@ export const Header: React.FC<HeaderProps> = () => {
       </div>
 
       {/* Toolbar Buttons */}
-      <div className="bg-[color:var(--toolbar-bg)] border-b border-slate-300 px-2 py-1 flex items-center gap-1 overflow-x-auto text-slate-800">
+      <div className="bg-[color:var(--toolbar-bg)] border-b border-slate-300 px-2 py-1 flex items-center gap-1 overflow-x-auto">
         {TOOLBAR.map(tool => {
           if (!hasPermission(tool.page)) return null;
           const IconComponent = tool.icon;
@@ -433,47 +445,48 @@ export const Header: React.FC<HeaderProps> = () => {
             <button
               key={tool.id}
               onClick={() => setCurrentPage(tool.page)}
-              style={{
-                backgroundColor: isActive ? '#EFF6FF' : '#FFFFFF',
-                borderColor: isActive ? '#3B82F6' : '#94A3B8',
-                color: isActive ? '#1E40AF' : '#1E293B',
-              }}
+              aria-current={isActive ? 'page' : undefined}
               className={`flex flex-col items-center justify-center min-w-[60px] h-[46px] px-1 py-0.5 rounded border text-center transition-all font-semibold shadow-sm hover:shadow ${
-                isActive ? 'ring-1 ring-blue-300' : 'hover:border-slate-500'
+                isActive
+                  ? 'bg-[color:var(--toolbar-active-bg)] border-[color:var(--toolbar-active-border)] text-[color:var(--toolbar-active-fg)] ring-1 ring-[color:var(--toolbar-active-border)]'
+                  : 'bg-[color:var(--toolbar-btn-bg)] border-[color:var(--toolbar-btn-border)] text-[color:var(--toolbar-btn-fg)] hover:border-slate-500'
               }`}
             >
               <IconComponent
-                style={{ strokeWidth: 2.2, color: isActive ? '#2563EB' : '#334155' }}
-                className="w-[18px] h-[18px]"
+                style={{ strokeWidth: 2.2 }}
+                className={`w-[18px] h-[18px] ${
+                  isActive ? 'text-[color:var(--toolbar-active-icon)]' : 'text-[color:var(--toolbar-btn-icon)]'
+                }`}
+                aria-hidden="true"
               />
-              <span className="text-[11px] mt-0.5 leading-tight font-bold">{tool.label}</span>
+              <span className="text-xs mt-0.5 leading-tight font-bold">{tool.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Status Legend Bar */}
-      <div style={{ backgroundColor: '#0F172A', color: '#CBD5E1', borderColor: '#334155' }} className="border-t text-[11px] px-3 py-0.5 flex items-center justify-between">
+      {/* Status Legend Bar — shares one status palette with the Whitney Board */}
+      <div className="border-t text-xs px-3 py-0.5 flex items-center justify-between bg-[color:var(--chrome-bg)] text-[color:var(--chrome-fg)] border-[color:var(--chrome-chip-border)]">
         <div className="flex items-center gap-3 overflow-x-auto">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#facc15] border border-black/20" />
-            <span style={{ color: '#E2E8F0' }}>Clean ({stats.vacantClean})</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-[color:var(--status-clean-bg)] border border-black/20" />
+            <span className="text-[color:var(--chrome-strong)]">Clean ({stats.vacantClean})</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#991b1b]" />
-            <span style={{ color: '#E2E8F0' }}>Dirty ({stats.vacantDirty})</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-[color:var(--status-dirty-bg)]" />
+            <span className="text-[color:var(--chrome-strong)]">Dirty ({stats.vacantDirty})</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#15803d]" />
-            <span style={{ color: '#E2E8F0' }}>Occupied ({stats.occupied})</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-[color:var(--status-occupied-bg)]" />
+            <span className="text-[color:var(--chrome-strong)]">Occupied ({stats.occupied})</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[color:var(--blue-accent)]" />
-            <span style={{ color: '#E2E8F0' }}>Unavailable ({stats.unavailable})</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-[color:var(--status-unavailable-bg)]" />
+            <span className="text-[color:var(--chrome-strong)]">Unavailable ({stats.unavailable})</span>
           </div>
         </div>
 
-        <div style={{ color: '#60A5FA' }} className="flex items-center gap-3 font-semibold text-[11px]">
+        <div className="flex items-center gap-3 font-semibold text-xs text-[color:var(--chrome-link)]">
           <span>Total: {stats.total}</span>
           <span>Occ Rate: {stats.occupancyRate}%</span>
         </div>

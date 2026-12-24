@@ -31,6 +31,60 @@
   --ink-muted: #475569;
   --text-base: 0.875rem;
   --leading-normal: 1.4;
+
+  /* Theme-aware UI chrome and interactive surfaces */
+  --accent: #2563EB;
+  --accent-soft-bg: #EFF6FF;
+  --accent-soft-fg: #1E40AF;
+  --accent-soft-border: #3B82F6;
+  --chrome-bg: #0F172A;
+  --chrome-fg: #CBD5E1;
+  --chrome-strong: #E2E8F0;
+  --chrome-chip-bg: rgba(30, 41, 59, 0.8);
+  --chrome-chip-border: #334155;
+  --chrome-chip-fg: #E2E8F0;
+  --chrome-chip-muted: #D1D5DB;
+  --chrome-icon-muted: #9CA3AF;
+  --chrome-danger: #FCA5A5;
+  --chrome-link: #60A5FA;
+  --popover-bg: #FFFFFF;
+  --popover-fg: #1E293B;
+  --popover-border: #CBD5E1;
+  --popover-hover: #FAF8F5;
+  --popover-muted: #6B7280;
+  --popover-selected-bg: #EFF6FF;
+  --popover-selected-fg: #1E40AF;
+  --toolbar-btn-bg: #FFFFFF;
+  --toolbar-btn-border: #94A3B8;
+  --toolbar-btn-fg: #1E293B;
+  --toolbar-btn-icon: #334155;
+  --toolbar-active-bg: #EFF6FF;
+  --toolbar-active-border: #3B82F6;
+  --toolbar-active-fg: #1E40AF;
+  --toolbar-active-icon: #2563EB;
+  --check-mark: #2563EB;
+
+  /* Single source of truth for room status colors (legend, board, reports) */
+  --status-clean-bg: #FACC15;
+  --status-clean-fg: #0F172A;
+  --status-clean-border: #EAB308;
+  --status-dirty-bg: #991B1B;
+  --status-dirty-fg: #FFFFFF;
+  --status-dirty-border: #7F1D1D;
+  --status-occupied-bg: #15803D;
+  --status-occupied-fg: #FFFFFF;
+  --status-occupied-border: #166534;
+  --status-unavailable-bg: #2563EB;
+  --status-unavailable-fg: #FFFFFF;
+  --status-unavailable-border: #1D4ED8;
+
+  /* Chart series palette */
+  --chart-1: #1B3A5C;
+  --chart-2: #27AE60;
+  --chart-3: #2980B9;
+  --chart-4: #8E44AD;
+  --chart-5: #E67E22;
+  --chart-6: #7F8C8D;
 }
 
 html[data-theme="emerald"] {
@@ -50,6 +104,26 @@ html[data-theme="emerald"] {
   --header-bg: #14382D !important;
   --menu-bg: #1B4A3B !important;
   --toolbar-bg: #E0E8E1 !important;
+  --accent: #2E7D63 !important;
+  --accent-soft-bg: #E3F2EA !important;
+  --accent-soft-fg: #123D2F !important;
+  --accent-soft-border: #2E7D63 !important;
+  --chrome-bg: #0C2B21 !important;
+  --chrome-chip-bg: rgba(20, 56, 45, 0.85) !important;
+  --chrome-chip-border: #2A6B56 !important;
+  --popover-bg: #FAFCFA !important;
+  --popover-border: #C7D3C8 !important;
+  --popover-hover: #EEF4EE !important;
+  --popover-selected-bg: #E3F2EA !important;
+  --popover-selected-fg: #123D2F !important;
+  --toolbar-btn-bg: #FAFCFA !important;
+  --toolbar-btn-border: #A9BFB0 !important;
+  --toolbar-active-bg: #E3F2EA !important;
+  --toolbar-active-border: #2E7D63 !important;
+  --toolbar-active-fg: #123D2F !important;
+  --toolbar-active-icon: #17513F !important;
+  --check-mark: #2E7D63 !important;
+  --chart-1: #17513F !important;
 }
 
 html[data-theme="royal"] {
@@ -69,6 +143,26 @@ html[data-theme="royal"] {
   --header-bg: #38205F !important;
   --menu-bg: #452D72 !important;
   --toolbar-bg: #E6E0EE !important;
+  --accent: #6A4FA8 !important;
+  --accent-soft-bg: #EFE9FA !important;
+  --accent-soft-fg: #3A2268 !important;
+  --accent-soft-border: #6A4FA8 !important;
+  --chrome-bg: #2A1A4F !important;
+  --chrome-chip-bg: rgba(56, 32, 95, 0.85) !important;
+  --chrome-chip-border: #5A3E92 !important;
+  --popover-bg: #FCFAFE !important;
+  --popover-border: #CFC6DA !important;
+  --popover-hover: #F1EDF6 !important;
+  --popover-selected-bg: #EFE9FA !important;
+  --popover-selected-fg: #3A2268 !important;
+  --toolbar-btn-bg: #FCFAFE !important;
+  --toolbar-btn-border: #B9ACD0 !important;
+  --toolbar-active-bg: #EFE9FA !important;
+  --toolbar-active-border: #6A4FA8 !important;
+  --toolbar-active-fg: #3A2268 !important;
+  --toolbar-active-icon: #4B2E83 !important;
+  --check-mark: #6A4FA8 !important;
+  --chart-1: #4B2E83 !important;
 }
 
 html[data-theme="crimson"] {
@@ -88,6 +182,26 @@ html[data-theme="crimson"] {
   --header-bg: #5C1822 !important;
   --menu-bg: #72202D !important;
   --toolbar-bg: #EAE0E2 !important;
+  --accent: #A23A4A !important;
+  --accent-soft-bg: #FAEAEC !important;
+  --accent-soft-fg: #5F1520 !important;
+  --accent-soft-border: #A23A4A !important;
+  --chrome-bg: #461019 !important;
+  --chrome-chip-bg: rgba(92, 24, 34, 0.85) !important;
+  --chrome-chip-border: #8C3341 !important;
+  --popover-bg: #FEFAFA !important;
+  --popover-border: #D8C6CA !important;
+  --popover-hover: #F6ECEC !important;
+  --popover-selected-bg: #FAEAEC !important;
+  --popover-selected-fg: #5F1520 !important;
+  --toolbar-btn-bg: #FEFAFA !important;
+  --toolbar-btn-border: #D0B7BC !important;
+  --toolbar-active-bg: #FAEAEC !important;
+  --toolbar-active-border: #A23A4A !important;
+  --toolbar-active-fg: #5F1520 !important;
+  --toolbar-active-icon: #7C1D2B !important;
+  --check-mark: #A23A4A !important;
+  --chart-1: #7C1D2B !important;
 }
 
 @layer base {
@@ -109,7 +223,8 @@ html[data-theme="crimson"] {
     min-width: 1024px;
     min-height: 100dvh;
     margin: 0;
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
     font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
     background-color: var(--app-bg);
     color: var(--ink);

@@ -155,7 +155,7 @@ export const POS: React.FC<POSProps> = ({
               </select>
               <input
                 type="number"
-                placeholder="Price (â‚¦)"
+                placeholder="Price (₦)"
                 value={newItemPrice}
                 onChange={e => setNewItemPrice(e.target.value)}
                 className="p-1.5 border rounded font-bold"
@@ -172,8 +172,8 @@ export const POS: React.FC<POSProps> = ({
           <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-2">Current Order Cart</h3>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Charge to Guest Folio or Walk-in</label>
-            <select
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="pos-charge-to-guest-folio-or-wal-0">Charge to Guest Folio or Walk-in</label>
+            <select id="pos-charge-to-guest-folio-or-wal-0"
               value={targetFolioId}
               onChange={e => setTargetFolioId(e.target.value ? Number(e.target.value) : '')}
               className="w-full p-2 border border-gray-300 rounded focus:border-[color:var(--gold)]"
@@ -238,8 +238,8 @@ export const POS: React.FC<POSProps> = ({
 
           {!targetFolioId && (
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Walk-in Payment Method</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="pos-walk-in-payment-method-1">Walk-in Payment Method</label>
+              <select id="pos-walk-in-payment-method-1"
                 value={paymentMethod}
                 onChange={e => setPaymentMethod(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded"

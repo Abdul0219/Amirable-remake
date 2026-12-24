@@ -46,8 +46,8 @@ export const NightAudit: React.FC<NightAuditProps> = ({ onRunNightAudit }) => {
         </p>
 
         <div className="flex items-center gap-3 pt-2">
-          <label className="text-xs font-semibold text-gray-700">Audit Date:</label>
-          <input
+          <label className="text-xs font-semibold text-gray-700" htmlFor="nightaudit-audit-date-0">Audit Date:</label>
+          <input id="nightaudit-audit-date-0"
             type="date"
             value={auditDate}
             onChange={e => setAuditDate(e.target.value)}

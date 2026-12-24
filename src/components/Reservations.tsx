@@ -67,8 +67,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
           <h3 className="font-semibold text-xs text-[color:var(--brand)] border-b pb-1">New Advance Reservation</h3>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Guest Name *</label>
-            <input
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-guest-name-0">Guest Name *</label>
+            <input id="reservations-guest-name-0"
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -79,8 +79,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Phone</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-phone-1">Phone</label>
+              <input id="reservations-phone-1"
                 type="text"
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
@@ -88,8 +88,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
               />
             </div>
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Email</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-email-2">Email</label>
+              <input id="reservations-email-2"
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -100,8 +100,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Arrival Date</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-arrival-date-3">Arrival Date</label>
+              <input id="reservations-arrival-date-3"
                 type="date"
                 value={arrival}
                 onChange={e => setArrival(e.target.value)}
@@ -109,8 +109,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
               />
             </div>
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Departure Date</label>
-              <input
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-departure-date-4">Departure Date</label>
+              <input id="reservations-departure-date-4"
                 type="date"
                 value={departure}
                 onChange={e => setDeparture(e.target.value)}
@@ -121,8 +121,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Category</label>
-              <select
+              <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-category-5">Category</label>
+              <select id="reservations-category-5"
                 value={categoryId}
                 onChange={e => setCategoryId(Number(e.target.value))}
                 className="w-full p-2 border border-gray-300 rounded"
@@ -135,8 +135,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Status</label>
-            <select
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-status-6">Status</label>
+            <select id="reservations-status-6"
               value={status}
               onChange={e => setStatus(e.target.value as any)}
               className="w-full p-2 border border-gray-300 rounded"
@@ -148,8 +148,8 @@ export const Reservations: React.FC<ReservationsProps> = ({
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1">Special Requests</label>
-            <textarea
+            <label className="block font-semibold text-gray-700 mb-1" htmlFor="reservations-special-requests-7">Special Requests</label>
+            <textarea id="reservations-special-requests-7"
               rows={2}
               value={requests}
               onChange={e => setRequests(e.target.value)}
@@ -169,10 +169,10 @@ export const Reservations: React.FC<ReservationsProps> = ({
         <div className="lg:col-span-2 bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm overflow-hidden p-4 space-y-2">
           <h3 className="font-semibold text-xs text-[color:var(--brand)]">Upcoming Reservation Books</h3>
           <table className="w-full text-xs text-left border-collapse">
-            <thead className="bg-[color:var(--brand)] text-white">
+            <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
               <tr>
                 <th className="p-2.5">Guest</th>
-                <th className="p-2.5">Arrival â†’ Departure</th>
+                <th className="p-2.5">Arrival → Departure</th>
                 <th className="p-2.5 text-center">Status</th>
                 <th className="p-2.5 text-center">Check-In</th>
               </tr>
@@ -189,11 +189,11 @@ export const Reservations: React.FC<ReservationsProps> = ({
                   <tr key={r.id} className="border-t border-gray-100 hover:bg-[color:var(--surface-cream)]">
                     <td className="p-2.5">
                       <div className="font-bold text-[color:var(--brand)]">{r.name}</div>
-                      <div className="text-[10px] text-gray-500">{r.phone || 'No phone'}</div>
+                      <div className="text-xs text-gray-500">{r.phone || 'No phone'}</div>
                     </td>
-                    <td className="p-2.5">{r.arrival} â†’ {r.departure}</td>
+                    <td className="p-2.5">{r.arrival} → {r.departure}</td>
                     <td className="p-2.5 text-center">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 uppercase">
+                      <span className="px-2 py-0.5 rounded text-xs font-bold bg-gray-100 uppercase">
                         {r.status}
                       </span>
                     </td>
@@ -201,13 +201,13 @@ export const Reservations: React.FC<ReservationsProps> = ({
                       {r.status !== 'Checked In' && r.status !== 'Cancelled' ? (
                         <button
                           onClick={() => onConvertToCheckIn(r.id)}
-                          className="flex items-center gap-1 mx-auto px-2.5 py-1 bg-[color:var(--green)] text-white rounded text-[10px] font-bold hover:bg-[color:var(--green-dark)]"
+                          className="flex items-center gap-1 mx-auto px-2.5 py-1 bg-[color:var(--green)] text-white rounded text-xs font-bold hover:bg-[color:var(--green-dark)]"
                         >
                           <UserCheck className="w-3 h-3" />
                           Check-In
                         </button>
                       ) : (
-                        <span className="text-[10px] text-gray-500 font-medium">N/A</span>
+                        <span className="text-xs text-gray-500 font-medium">N/A</span>
                       )}
                     </td>
                   </tr>
