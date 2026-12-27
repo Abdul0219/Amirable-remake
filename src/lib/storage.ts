@@ -127,7 +127,7 @@ export async function replaceAllState(full: Record<string, unknown>): Promise<vo
     await serverRestoreBackup({
       format: 'amirable-hm-backup',
       schemaVersion: 1,
-      appVersion: '1.1.0',
+      appVersion: '1.1.1',
       exportedAt: new Date().toISOString(),
       data: full
     });

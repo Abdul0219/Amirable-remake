@@ -3,6 +3,7 @@ import { Building2, CheckCircle2, DollarSign, Receipt, X } from 'lucide-react';
 import type { Company, Folio, FolioCharge, Payment } from '../types';
 import { formatCurrency, getPaymentMethods, todayStr } from '../lib/storage';
 import {
+  buildLedgerIndexes,
   folioOutstanding,
   getCityLedgerFolios,
   getCompanyCredit,
@@ -66,19 +67,22 @@ const ReceiptForm: React.FC<{
   const numericAmount = Number(amount) || 0;
   const asOf = todayStr();
 
+  const indexes = useMemo(() => buildLedgerIndexes(charges, payments), [charges, payments]);
+
   const allocationPlan = useMemo(
     () => (companyId && numericAmount > 0 && !folioId
-      ? planReceiptAllocation({ companyId, amount: numericAmount, folios, charges, payments, throughDate: asOf })
+      ? planReceiptAllocation({ companyId, amount: numericAmount, folios, charges, payments, throughDate: asOf, indexes })
       : null),
-    [companyId, numericAmount, folioId, folios, charges, payments, asOf]
+    [companyId, numericAmount, folioId, folios, charges, payments, asOf, indexes]
   );
   const credit = companyId ? getCompanyCredit(companyId, payments) : 0;
 
   const payableFolios = useMemo(() => folios
-    .filter(f => (f.status === 'ACTIVE' || f.status === 'CHECKED_OUT') && folioOutstanding(f, charges, payments, asOf) > 0)
-    .map(f => ({ folio: f, outstanding: folioOutstanding(f, charges, payments, asOf) }))
+    .filter(f => f.status === 'ACTIVE' || f.status === 'CHECKED_OUT')
+    .map(f => ({ folio: f, outstanding: folioOutstanding(f, charges, payments, asOf, indexes) }))
+    .filter(e => e.outstanding > 0)
     .sort((a, b) => (a.folio.arrival_date || '').localeCompare(b.folio.arrival_date || '')),
-    [folios, charges, payments, asOf]);
+    [folios, charges, payments, asOf, indexes]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -256,13 +260,14 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
   const [payMethod, setPayMethod] = useState('Cash');
   const [payRef, setPayRef] = useState('');
 
-  const summaries = useMemo(
-    () => getCompanySummaries({ companies, folios, charges, payments, throughDate: asOf }),
-    [companies, folios, charges, payments, asOf]
-  );
+  const indexes = useMemo(() => buildLedgerIndexes(charges, payments), [charges, payments]);
   const allLedgerFolios = useMemo(
-    () => getCityLedgerFolios({ folios, charges, payments, throughDate: asOf }),
-    [folios, charges, payments, asOf]
+    () => getCityLedgerFolios({ folios, charges, payments, throughDate: asOf, indexes }),
+    [folios, charges, payments, asOf, indexes]
+  );
+  const summaries = useMemo(
+    () => getCompanySummaries({ companies, folios, charges, payments, throughDate: asOf, indexes }),
+    [companies, folios, charges, payments, asOf, indexes]
   );
   const visibleFolios = allLedgerFolios.filter(entry =>
     companyFilter === 'all'
@@ -273,13 +278,14 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
   );
   const totalOutstanding = allLedgerFolios.reduce((sum, e) => sum + e.outstanding, 0);
   const totalCredits = summaries.reduce((sum, s) => sum + s.credit, 0);
-  const bulkItems = planBulkClear({
+  const bulkItems = useMemo(() => planBulkClear({
     folioIds: selectedFolioIds,
     folios,
     charges,
     payments,
-    throughDate: asOf
-  });
+    throughDate: asOf,
+    indexes
+  }), [selectedFolioIds, folios, charges, payments, asOf, indexes]);
   const visibleIds = visibleFolios.map(e => e.folio.id);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedFolioIds.includes(id));
 

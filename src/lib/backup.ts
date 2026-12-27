@@ -5,7 +5,7 @@
 
 export const BACKUP_FORMAT = 'amirable-hm-backup' as const;
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 
 /** Canonical persisted state keys (matches App.tsx persistKeys). */
 export const BACKUP_KEYS = [

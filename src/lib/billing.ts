@@ -30,11 +30,18 @@ export interface FolioRebill {
  * ROOM-type charges posted by the night audit are excluded because room
  * accommodation is represented by rate_per_night * billedNights.
  */
+/** Optional pre-indexed folio lookups to avoid O(all charges + all payments) per folio. */
+export interface FolioRebillIndexes {
+  chargesByFolio?: Map<number, FolioCharge[]>;
+  paymentsByFolio?: Map<number, Payment[]>;
+}
+
 export function rebillFolio(
   folio: Folio,
   charges: FolioCharge[],
   payments: Payment[],
-  throughDate?: string
+  throughDate?: string,
+  indexes?: FolioRebillIndexes
 ): FolioRebill {
   if (!folio) {
     return { nights: 0, roomCharge: 0, discountAmount: 0, extraCharges: 0, totalCharges: 0, totalPaid: 0, balance: 0 };
@@ -55,14 +62,16 @@ export function rebillFolio(
     ? Math.round(roomCharge * (discountPct / 100))
     : (folio.discount_amount || 0);
 
-  const extraCharges = charges
-    .filter(c => c.folio_id === folio.id && c.charge_type !== 'ROOM')
+  const folioCharges = indexes?.chargesByFolio?.get(folio.id) ?? charges.filter(c => c.folio_id === folio.id);
+  const folioPayments = indexes?.paymentsByFolio?.get(folio.id) ?? payments.filter(p => p.folio_id === folio.id);
+
+  const extraCharges = folioCharges
+    .filter(c => c.charge_type !== 'ROOM')
     .reduce((acc, c) => acc + (c.amount || 0), 0);
 
   const totalCharges = roomCharge - discountAmount + extraCharges;
 
-  const totalPaid = payments
-    .filter(p => p.folio_id === folio.id)
+  const totalPaid = folioPayments
     .reduce((acc, p) => acc + (p.amount || 0), 0);
 
   return { nights: billedNights, roomCharge, discountAmount, extraCharges, totalCharges, totalPaid, balance: totalCharges - totalPaid };

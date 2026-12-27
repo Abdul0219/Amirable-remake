@@ -3,40 +3,48 @@ import { invokeNative, isTauri } from './storage.ts';
 import { isServerMode, serverFetch } from './transport.ts';
 import type { AuditDelta, AuditEntry } from './audit.ts';
 
+/** Run async audit writes with bounded concurrency instead of N serial awaits. */
+async function runBounded<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const item = items[cursor++];
+      try {
+        await worker(item);
+      } catch (e) {
+        console.error('Failed to write audit entry', e);
+      }
+    }
+  });
+  await Promise.all(runners);
+}
+
 export async function dispatchAudit(deltas: AuditDelta[], actor: string): Promise<void> {
   if (!deltas.length) return;
   const who = actor || 'system';
 
   if (isServerMode()) {
-    for (const d of deltas) {
-      try {
-        await serverFetch('/api/audit', {
-          method: 'POST',
-          body: JSON.stringify({ entry: { ...d, actor: who } })
-        });
-      } catch (e) {
-        console.error('Failed to write server audit entry', e);
-      }
-    }
+    await runBounded(deltas, 8, async d => {
+      await serverFetch('/api/audit', {
+        method: 'POST',
+        body: JSON.stringify({ entry: { ...d, actor: who } })
+      });
+    });
     return;
   }
 
   if (isTauri()) {
-    for (const d of deltas) {
-      try {
-        await invokeNative('append_audit', {
-          ts: d.ts,
-          actor: who,
-          action: d.action,
-          entity: d.entity,
-          entityId: d.entityId,
-          before: d.before,
-          after: d.after
-        });
-      } catch (e) {
-        console.error('Failed to write audit entry', e);
-      }
-    }
+    await runBounded(deltas, 8, async d => {
+      await invokeNative('append_audit', {
+        ts: d.ts,
+        actor: who,
+        action: d.action,
+        entity: d.entity,
+        entityId: d.entityId,
+        before: d.before,
+        after: d.after
+      });
+    });
     return;
   }
 

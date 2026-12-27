@@ -31,6 +31,7 @@ export const BulkClearModal: React.FC<BulkClearModalProps> = ({
   const [method, setMethod] = useState('Transfer');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
+  const [submitted, setSubmitted] = useState(false);
 
   const total = items.reduce((sum, item) => sum + item.amount, 0);
   const companyName = (id: number | null) => companies.find(c => c.id === id)?.name || 'Unassigned';
@@ -48,7 +49,12 @@ export const BulkClearModal: React.FC<BulkClearModalProps> = ({
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button
             variant={mode === 'WRITE_OFF' ? 'danger' : 'success'}
-            onClick={() => onConfirm({ mode, method, reference, notes })}
+            disabled={submitted}
+            onClick={() => {
+              if (submitted) return;
+              setSubmitted(true);
+              onConfirm({ mode, method, reference, notes });
+            }}
             className="gap-1.5"
           >
             {mode === 'WRITE_OFF' ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}

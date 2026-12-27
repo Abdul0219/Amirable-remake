@@ -6,6 +6,11 @@ import {
 } from '../types';
 import { loadJSON, getCategories, getRolePermissions } from '../lib/storage';
 
+export interface BulkClearUpdate {
+  payments: Payment[];
+  folioBalances: Array<{ id: number; balance: number }>;
+}
+
 interface DataState {
   settings: SystemSettings;
   categories: RoomCategory[];
@@ -58,6 +63,8 @@ interface DataState {
   addCharge: (c: FolioCharge) => void;
   removeCharge: (id: number) => void;
   addPayment: (p: Payment) => void;
+  /** Apply many payments + folio balance recalculations in ONE atomic state update. */
+  applyBulkClear: (update: BulkClearUpdate) => void;
   addCompany: (c: Company) => void;
   addReservation: (r: Reservation) => void;
   updateReservation: (id: number, partial: Partial<Reservation>) => void;
@@ -129,6 +136,16 @@ export const useDataStore = create<DataState>((set) => ({
   addCharge: (c) => set((s) => ({ charges: [...s.charges, c] })),
   removeCharge: (id) => set((s) => ({ charges: s.charges.filter((c) => c.id !== id) })),
   addPayment: (p) => set((s) => ({ payments: [...s.payments, p] })),
+  applyBulkClear: ({ payments: added, folioBalances }) => set((s) => {
+    if (!added.length && !folioBalances.length) return s;
+    const balanceMap = new Map(folioBalances.map(b => [b.id, Math.max(0, b.balance)]));
+    return {
+      payments: added.length ? [...s.payments, ...added] : s.payments,
+      folios: balanceMap.size
+        ? s.folios.map(f => balanceMap.has(f.id) ? { ...f, balance: balanceMap.get(f.id)! } : f)
+        : s.folios
+    };
+  }),
   addCompany: (c) => set((s) => ({ companies: [...s.companies, c] })),
   addReservation: (r) => set((s) => ({ reservations: [...s.reservations, r] })),
   updateReservation: (id, partial) => set((s) => ({ reservations: s.reservations.map((r) => (r.id === id ? { ...r, ...partial } : r)) })),

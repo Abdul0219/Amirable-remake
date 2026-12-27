@@ -14,7 +14,7 @@ import { addBillToCalendar } from './lib/calendar';
 import { migrateLegacyPasswords } from './lib/crypto';
 import { IDLE_TIMEOUT_MS, hasPermission } from './lib/auth';
 import { nextId } from './lib/ids';
-import { folioOutstanding, getCompanyCredit, planReceiptAllocation } from './lib/cityLedger';
+import { buildLedgerIndexes, folioOutstanding, getCompanyCredit, planReceiptAllocation } from './lib/cityLedger';
 import { runNightAudit as computeNightAudit, reverseNightAudit, latestPostedRun } from './lib/nightAudit';
 import { isRestoreInProgress, getRestoreGeneration } from './lib/backupIO';
 import { diffAudit } from './lib/audit';
@@ -134,29 +134,32 @@ export default function App() {
     return false;
   };
 
-  // Persistence + audit: store -> localStorage + Tauri, and diff financial/user changes
+  // Persistence + audit: coalesce bursts of synchronous store updates into ONE
+  // full-state save and ONE audit diff. Bulk operations (e.g. City Ledger
+  // write-off of dozens of folios) otherwise trigger N × 21 localStorage writes
+  // and N full-state diffs on the UI thread, which can hang the WebView2 renderer.
   useEffect(() => {
-    let prevStr = JSON.stringify(ds());
-    let prevSnapshot = JSON.parse(prevStr);
+    let prevSnapshot = JSON.parse(JSON.stringify(ds()));
     let lastRestoreGen = getRestoreGeneration();
     let auditArmed = false;
+    let scheduled = false;
+    let dirty = false;
     // Arm auditing once initial hydration has settled (avoids logging startup load as edits)
     const armTimer = setTimeout(() => { auditArmed = true; }, 1500);
 
-    const unsub = useDataStore.subscribe(() => {
+    const commit = () => {
+      scheduled = false;
+      if (!dirty) return;
+      dirty = false;
       if (isRestoreInProgress()) return;
-      const currStr = JSON.stringify(ds());
-      if (currStr === prevStr) return;
-      const currSnapshot = JSON.parse(currStr);
-      prevStr = currStr;
-      persistAll();
-
+      const currSnapshot = JSON.parse(JSON.stringify(ds()));
       const gen = getRestoreGeneration();
       if (gen !== lastRestoreGen) {
         lastRestoreGen = gen;
         prevSnapshot = currSnapshot;
         return; // restore already persisted atomically; resync baseline
       }
+      persistAll();
       if (auditArmed) {
         const deltas = diffAudit(prevSnapshot, currSnapshot);
         if (deltas.length) {
@@ -165,6 +168,15 @@ export default function App() {
         }
       }
       prevSnapshot = currSnapshot;
+    };
+
+    const unsub = useDataStore.subscribe(() => {
+      if (isRestoreInProgress()) return;
+      dirty = true;
+      if (!scheduled) {
+        scheduled = true;
+        queueMicrotask(commit);
+      }
     });
     return () => { clearTimeout(armTimer); unsub(); };
   }, []);
@@ -796,18 +808,25 @@ export default function App() {
               const d = useDataStore.getState();
               const date = todayStr();
               const ref = req.reference || `${isWriteOff ? 'WO' : 'BC'}-${date}-${nextId()}`;
-              const touched: number[] = [];
+              const indexes = buildLedgerIndexes(d.charges, d.payments);
+              const folioById = new Map(d.folios.map(f => [f.id, f]));
+              const companyNames = new Map(d.companies.map(c => [c.id, c.name]));
+              const workingPayments: Payment[] = [...d.payments];
+              const addedPayments: Payment[] = [];
+              const seen = new Set<number>();
               let clearedTotal = 0;
 
               for (const item of req.items) {
-                const folio = d.folios.find(f => f.id === item.folioId);
+                if (seen.has(item.folioId)) continue;
+                const folio = folioById.get(item.folioId);
                 if (!folio) continue;
-                const outstanding = folioOutstanding(folio, d.charges, d.payments, date);
+                seen.add(item.folioId);
+                const outstanding = folioOutstanding(folio, d.charges, workingPayments, date, indexes);
                 if (outstanding <= 0) continue;
                 const companyName = folio.company_id
-                  ? d.companies.find(c => c.id === folio.company_id)?.name || 'Company'
+                  ? companyNames.get(folio.company_id) || 'Company'
                   : 'Guest';
-                d.addPayment({
+                const payment: Payment = {
                   id: nextId(),
                   folio_id: folio.id,
                   company_id: folio.company_id ?? null,
@@ -817,29 +836,30 @@ export default function App() {
                   details: `${isWriteOff ? 'City Ledger write-off' : 'Bulk City Ledger clearance'} (${companyName})${req.notes ? ` — ${req.notes}` : ''} Ref #${ref}`,
                   doc_date: date,
                   posted_at: date
-                });
-                touched.push(folio.id);
+                };
+                addedPayments.push(payment);
+                workingPayments.push(payment);
+                const indexed = indexes.paymentsByFolio.get(folio.id);
+                if (indexed) indexed.push(payment);
+                else indexes.paymentsByFolio.set(folio.id, [payment]);
                 clearedTotal += outstanding;
               }
 
-              if (touched.length === 0) {
+              if (addedPayments.length === 0) {
                 showToast('No outstanding folios remain selected.', 'error');
                 return;
               }
 
-              const fresh = useDataStore.getState();
-              for (const id of touched) {
-                const folio = fresh.folios.find(f => f.id === id);
-                if (!folio) continue;
-                const rebill = rebillFolio(
-                  folio,
-                  fresh.charges.filter(c => c.folio_id === folio.id),
-                  fresh.payments.filter(c => c.folio_id === folio.id),
-                  date
-                );
-                fresh.updateFolio(id, { balance: Math.max(0, rebill.balance) });
-              }
-              showToast(`${isWriteOff ? 'Wrote off' : 'Cleared'} ${touched.length} folio(s) totaling ${formatCurrency(clearedTotal)}.`, 'success');
+              const folioBalances = addedPayments
+                .filter(p => p.folio_id != null)
+                .map(p => {
+                  const folio = folioById.get(p.folio_id!)!;
+                  const rebill = rebillFolio(folio, d.charges, workingPayments, date, indexes);
+                  return { id: folio.id, balance: Math.max(0, rebill.balance) };
+                });
+              // ONE store update -> ONE persistence pass + ONE audit diff + ONE React render.
+              d.applyBulkClear({ payments: addedPayments, folioBalances });
+              showToast(`${isWriteOff ? 'Wrote off' : 'Cleared'} ${addedPayments.length} folio(s) totaling ${formatCurrency(clearedTotal)}.`, 'success');
             }}
           />
         )}

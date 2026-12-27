@@ -7,7 +7,7 @@
  * unallocated credits held on account for that company.
  */
 import type { Company, Folio, FolioCharge, Payment } from '../types.ts';
-import { rebillFolio, todayStr } from './billing.ts';
+import { rebillFolio, todayStr, type FolioRebillIndexes } from './billing.ts';
 
 export interface LedgerInput {
   folios: Folio[];
@@ -61,14 +61,37 @@ function compareFolioAge(a: Folio, b: Folio): number {
   return a.id - b.id;
 }
 
+/** Build O(C + P) folio lookup indexes once per render/calculation pass. */
+export function buildLedgerIndexes(charges: FolioCharge[], payments: Payment[]): {
+  chargesByFolio: Map<number, FolioCharge[]>;
+  paymentsByFolio: Map<number, Payment[]>;
+} {
+  const chargesByFolio = new Map<number, FolioCharge[]>();
+  const paymentsByFolio = new Map<number, Payment[]>();
+  for (const c of charges) {
+    if (c.folio_id == null) continue;
+    const list = chargesByFolio.get(c.folio_id);
+    if (list) list.push(c);
+    else chargesByFolio.set(c.folio_id, [c]);
+  }
+  for (const p of payments) {
+    if (p.folio_id == null) continue;
+    const list = paymentsByFolio.get(p.folio_id);
+    if (list) list.push(p);
+    else paymentsByFolio.set(p.folio_id, [p]);
+  }
+  return { chargesByFolio, paymentsByFolio };
+}
+
 /** Rebill-consistent outstanding amount for one folio (never negative). */
 export function folioOutstanding(
   folio: Folio,
   charges: FolioCharge[],
   payments: Payment[],
-  throughDate?: string
+  throughDate?: string,
+  indexes?: FolioRebillIndexes
 ): number {
-  const rebill = rebillFolio(folio, charges, payments, throughDate);
+  const rebill = rebillFolio(folio, charges, payments, throughDate, indexes);
   return Math.max(0, round2(rebill.balance));
 }
 
@@ -79,9 +102,10 @@ export function folioOutstanding(
  * companyId === number → only folios linked to that company.
  */
 export function getCityLedgerFolios(
-  input: LedgerInput & { companyId?: number | null }
+  input: LedgerInput & { companyId?: number | null; indexes?: FolioRebillIndexes }
 ): OutstandingFolio[] {
   const asOf = input.throughDate || todayStr();
+  const indexes = input.indexes ?? buildLedgerIndexes(input.charges, input.payments);
   return input.folios
     .filter(f => f.status === 'CHECKED_OUT')
     .filter(f => input.companyId === undefined
@@ -91,7 +115,7 @@ export function getCityLedgerFolios(
         : f.company_id === input.companyId)
     .map(folio => ({
       folio,
-      outstanding: folioOutstanding(folio, input.charges, input.payments, asOf),
+      outstanding: folioOutstanding(folio, input.charges, input.payments, asOf, indexes),
     }))
     .filter(entry => entry.outstanding > 0)
     .sort((a, b) => compareFolioAge(a.folio, b.folio));
@@ -107,12 +131,21 @@ export function getCompanyCredit(companyId: number | null | undefined, payments:
 
 /** Per-company City Ledger account summary. */
 export function getCompanySummaries(
-  input: LedgerInput & { companies: Company[] }
+  input: LedgerInput & { companies: Company[]; indexes?: FolioRebillIndexes }
 ): CompanyAccountSummary[] {
   const asOf = input.throughDate || todayStr();
+  const entries = getCityLedgerFolios({ ...input, throughDate: asOf });
+  const byCompany = new Map<number, OutstandingFolio[]>();
+  for (const entry of entries) {
+    const cid = entry.folio.company_id;
+    if (!cid) continue;
+    const list = byCompany.get(cid);
+    if (list) list.push(entry);
+    else byCompany.set(cid, [entry]);
+  }
   return input.companies
     .map(company => {
-      const folios = getCityLedgerFolios({ ...input, companyId: company.id, throughDate: asOf });
+      const folios = byCompany.get(company.id) ?? [];
       const outstanding = round2(folios.reduce((sum, e) => sum + e.outstanding, 0));
       const credit = getCompanyCredit(company.id, input.payments);
       return {
@@ -132,13 +165,13 @@ export function getCompanySummaries(
  * unallocated credit to be held on the company account.
  */
 export function planReceiptAllocation(
-  input: LedgerInput & { companyId: number; amount: number }
+  input: LedgerInput & { companyId: number; amount: number; indexes?: FolioRebillIndexes }
 ): ReceiptAllocationPlan {
   const total = round2(Math.max(0, Number(input.amount) || 0));
   if (!input.companyId || total <= 0) {
     return { allocations: [], applied: 0, unallocated: total };
   }
-  const entries = getCityLedgerFolios({ ...input, companyId: input.companyId });
+  const entries = getCityLedgerFolios({ ...input, companyId: input.companyId, indexes: input.indexes });
   let remaining = total;
   const allocations: ReceiptAllocation[] = [];
   for (const entry of entries) {
@@ -161,11 +194,11 @@ export function planReceiptAllocation(
  * already-settled or non-checked-out folios are ignored.
  */
 export function planBulkClear(
-  input: LedgerInput & { folioIds: number[] }
+  input: LedgerInput & { folioIds: number[]; indexes?: FolioRebillIndexes }
 ): BulkClearItem[] {
   const wanted = new Set(input.folioIds.map(Number).filter(n => Number.isFinite(n)));
   const asOf = input.throughDate || todayStr();
-  return getCityLedgerFolios({ ...input, throughDate: asOf })
+  return getCityLedgerFolios({ ...input, throughDate: asOf, indexes: input.indexes })
     .filter(entry => wanted.has(entry.folio.id))
     .map(entry => ({
       folioId: entry.folio.id,
