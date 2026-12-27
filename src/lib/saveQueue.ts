@@ -96,6 +96,11 @@ export class SaveQueue<T extends Record<string, unknown>> {
         this.opts.onSaved?.(Date.now());
         return true;
       } catch (e) {
+        if ((e as any)?.nonRetryable) {
+          console.error('Save rejected by server (non-retryable)', e);
+          this.opts.onError?.((e as Error).message || 'Save rejected by server.');
+          break;
+        }
         if (attempt < this.opts.maxRetries) {
           await this.opts.sleep(this.opts.baseDelayMs * Math.pow(2, attempt));
         } else {

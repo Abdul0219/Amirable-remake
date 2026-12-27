@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import { Room } from '../types';
+import { hasPermission } from '../lib/auth';
+import { useAuthStore } from './authStore';
+import { useDataStore } from './dataStore';
 
 const THEMES = [
   { id: 'classic', name: 'Classic Navy' },
@@ -30,7 +33,7 @@ interface UIState {
   toastMsg: { msg: string; type: 'success' | 'error' | 'info' | 'warning' } | null;
   theme: ThemeId;
 
-  setCurrentPage: (p: string) => void;
+  setCurrentPage: (p: string) => boolean;
   setSelectedRoom: (r: Room | null) => void;
   setIsNewCheckIn: (v: boolean) => void;
   setActiveModal: (m: string | null) => void;
@@ -50,7 +53,18 @@ export const useUIStore = create<UIState>((set) => ({
   toastMsg: null,
   theme: loadTheme(),
 
-  setCurrentPage: (p) => set({ currentPage: p }),
+  setCurrentPage: (p) => {
+    const user = useAuthStore.getState().currentUser;
+    if (user && p !== 'about-app' && p !== 'change-password') {
+      const perms = useDataStore.getState().rolePermissions;
+      if (!hasPermission(user, perms, p)) {
+        useUIStore.getState().showToast('You do not have permission to open that page.', 'error');
+        return false;
+      }
+    }
+    set({ currentPage: p });
+    return true;
+  },
   setSelectedRoom: (r) => set({ selectedRoom: r }),
   setIsNewCheckIn: (v) => set({ isNewCheckIn: v }),
   setActiveModal: (m) => set({ activeModal: m }),
@@ -65,7 +79,11 @@ export const useUIStore = create<UIState>((set) => ({
   showToast: (msg, type = 'success') => {
     if (toastTimer !== undefined) window.clearTimeout(toastTimer);
     set({ toastMsg: { msg, type } });
-    toastTimer = window.setTimeout(() => set({ toastMsg: null }), 4500);
+    // Errors stay visible until dismissed or replaced; a transient 4.5s error
+    // toast is too easy to miss during a save failure or permission denial.
+    if (type !== 'error') {
+      toastTimer = window.setTimeout(() => set({ toastMsg: null }), 4500);
+    }
   },
   clearToast: () => set({ toastMsg: null }),
   closeModal: () => set({ activeModal: null, selectedRoom: null }),

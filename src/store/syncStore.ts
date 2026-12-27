@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 
 interface SyncState {
-  backendMode: 'tauri' | 'browser';
+  backendMode: 'server' | 'tauri' | 'browser';
   hydrated: boolean;
   lastSavedAt: number | null;
   saveError: string | null;
-  setBackendMode: (mode: 'tauri' | 'browser') => void;
+  setBackendMode: (mode: 'server' | 'tauri' | 'browser') => void;
   setHydrated: (v: boolean) => void;
   markSaved: (ts: number) => void;
   markSaveError: (message: string) => void;

@@ -3,6 +3,7 @@ import { BookOpen } from 'lucide-react';
 import { formatCurrency, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
+import { nextId } from '../lib/ids';
 
 interface GeneralLedgerProps {}
 
@@ -52,7 +53,7 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
     }
 
     useDataStore.getState().addTransaction({
-      id: Date.now(),
+      id: nextId(),
       account_code: debit,
       amount: Number(amount),
       description: desc.trim(),
@@ -71,7 +72,7 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = () => {
       <div className="border-b border-[color:var(--border-beige-light)] pb-3">
         <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
           <BookOpen className="w-6 h-6 text-[color:var(--gold)]" />
-          GENERAL LEDGER & CHART OF ACCOUNTS
+          General Ledger & Chart of Accounts
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">Manage accounting accounts and post manual journal entries</p>
       </div>

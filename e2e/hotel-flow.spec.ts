@@ -39,6 +39,24 @@ async function openUtility(page: Page, name: RegExp) {
   await page.getByRole('menu', { name: 'Utilities' }).getByRole('menuitem', { name }).click();
 }
 
+async function openCityLedger(page: Page) {
+  await page.getByRole('menuitem', { name: 'General Ledger' }).click();
+  await page.getByRole('menu', { name: 'General Ledger' }).getByRole('menuitem', { name: 'City Ledger' }).click();
+}
+
+async function checkInAndLeaveUnpaid(page: Page, room: string, first: string, last: string) {
+  await page.getByText(room, { exact: true }).click();
+  await page.getByPlaceholder('First name').fill(first);
+  await page.getByPlaceholder('Last name').fill(last);
+  await page.getByRole('button', { name: /COMPLETE CHECK-IN/ }).click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByText(room, { exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Payments/ }).click();
+  await page.locator('main input[type=number]').nth(1).fill('0');
+  await page.getByRole('button', { name: /FULL SETTLE & CHECK OUT/ }).click();
+  await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible();
+}
+
 async function signIn(page: Page, username = ADMIN_USER, password = ADMIN_PASS) {
   await page.getByPlaceholder('Enter your username').fill(username);
   await page.getByPlaceholder('Enter your password').fill(password);
@@ -84,7 +102,7 @@ test('backup exports a versioned full snapshot and restore round-trips through t
   const backup = JSON.parse(fs.readFileSync(exportPath!, 'utf8'));
   expect(backup.format).toBe('amirable-hm-backup');
   expect(backup.schemaVersion).toBe(1);
-  expect(Object.keys(backup.data).length).toBe(19);
+  expect(Object.keys(backup.data).length).toBe(20);
   expect(backup.data.settings.hotel_name).toBe(HOTEL_NAME);
   expect(backup.data.users[0].passwordHash).toMatch(/^pbkdf2_sha256\$/);
 
@@ -95,7 +113,7 @@ test('backup exports a versioned full snapshot and restore round-trips through t
   await page.locator('input[type="file"]').setInputFiles(modifiedPath);
   await expect(page.getByText('Restore this backup?')).toBeVisible();
   await page.getByRole('button', { name: 'Restore backup' }).click();
-  await expect(page.getByText(/Backup restored: 18 sections/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Backup restored: 19 sections/)).toBeVisible({ timeout: 15_000 });
 
   // The header banner renders settings.hotel_name live from the store
   await expect(page.getByText('Restored E2E Hotel', { exact: true })).toBeVisible();
@@ -120,7 +138,11 @@ test('check-in -> charge -> payment -> checkout settles the folio and writes aud
   await chargeDialog.getByPlaceholder('0.00').fill('5000');
   await expect(chargeDialog.getByText('₦105,000.00')).toBeVisible();
   await chargeDialog.getByRole('button', { name: 'Add charge', exact: true }).click();
-  await expect(page.getByText('Bill charge added to guest folio.')).toBeVisible();
+  // Assert persisted financial state rather than an auto-dismissing toast.
+  await expect.poll(async () => page.evaluate(() => {
+    const charges = JSON.parse(localStorage.getItem('AmirableHM_folioCharges') || '[]');
+    return charges.some((c: any) => c.description === 'Room Service' && c.amount === 5000);
+  })).toBe(true);
 
   // Go to the settlement page and settle the full 105,000
   await page.getByRole('dialog').getByRole('button', { name: /Payments/ }).click();
@@ -173,6 +195,31 @@ test('night audit and UI actions are recorded in the audit log', async ({ page }
   expect(entries.length).toBeGreaterThan(0);
   expect(entries[0].actor).toBe(ADMIN_USER);
   expect(entries[0].ts).toBeTruthy();
+
+  // Immutable run recorded, no duplicate ROOM charges posted, balances reconciled
+  const afterAudit = await page.evaluate(() => ({
+    runs: JSON.parse(localStorage.getItem('AmirableHM_nightAuditRuns') || '[]'),
+    charges: JSON.parse(localStorage.getItem('AmirableHM_folioCharges') || '[]'),
+    folios: JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]')
+  }));
+  expect(afterAudit.runs).toHaveLength(1);
+  expect(afterAudit.runs[0].status).toBe('POSTED');
+  expect(afterAudit.runs[0].actor).toBe(ADMIN_USER);
+  expect(afterAudit.charges.some((c: any) => c.charge_type === 'ROOM')).toBe(false);
+  expect(afterAudit.folios[0].balance).toBe(100000);
+
+  // Same audit date is blocked before a duplicate run can be posted
+  await expect(page.getByRole('button', { name: /RUN NIGHT AUDIT NOW/ })).toBeDisabled();
+  await expect(page.getByText(/posted audit already exists/)).toBeVisible();
+
+  // Reversal marks the run REVERSED while keeping its history
+  await page.getByRole('button', { name: /Reverse latest audit/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Reverse audit' }).click();
+  await expect(page.getByText(/reversed/)).toBeVisible();
+  const reversedRuns = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_nightAuditRuns') || '[]'));
+  expect(reversedRuns).toHaveLength(1);
+  expect(reversedRuns[0].status).toBe('REVERSED');
+  await expect(page.getByRole('button', { name: /RUN NIGHT AUDIT NOW/ })).toBeEnabled();
 });
 
 test('legacy plaintext user A.Adam / 235711 can still sign in and is upgraded to a hash', async ({ page }) => {
@@ -263,7 +310,7 @@ test('advertised keyboard shortcuts navigate and toast stays below header contro
   await completeSetup(page);
 
   // Toast from setup should be anchored bottom-right, not over the top-bar controls
-  const toast = page.getByRole('status').filter({ hasText: /initial setup complete/i }).first();
+  const toast = page.getByRole('status').filter({ hasText: /setup complete/i }).first();
   await expect(toast).toBeVisible();
   await expect(toast).toHaveClass(/bottom-4/);
   await expect(toast).not.toHaveClass(/top-4/);
@@ -303,7 +350,11 @@ test('inline charge and guest edit forms validate and persist without prompt cha
   await expect(chargeDialog.getByRole('alert')).toContainText('greater than zero');
   await chargeDialog.getByPlaceholder('0.00').fill('2500');
   await chargeDialog.getByRole('button', { name: 'Add charge', exact: true }).click();
-  await expect(page.getByText('Bill charge added to guest folio.')).toBeVisible();
+  // Assert persisted financial state rather than an auto-dismissing toast.
+  await expect.poll(async () => page.evaluate(() => {
+    const charges = JSON.parse(localStorage.getItem('AmirableHM_folioCharges') || '[]');
+    return charges.some((c: any) => c.description === 'Laundry' && c.amount === 2500);
+  })).toBe(true);
 
   const charges = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_folioCharges') || '[]'));
   expect(charges.some((c: any) => c.description === 'Laundry' && c.amount === 2500 && c.charge_type === 'OTHER')).toBe(true);
@@ -322,7 +373,7 @@ test('theme tokens recolor chrome and list headers are sortable', async ({ page 
   const accentAfter = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
   );
-  expect(accentAfter.toLowerCase()).toBe('#2e7d63');
+  expect(accentAfter.toLowerCase()).toBe('#0f766e');
   await expect(page.locator('header')).toHaveAttribute('class', /header-bg/);
 
   // Room Data table exposes sortable headers with aria-sort state
@@ -333,4 +384,148 @@ test('theme tokens recolor chrome and list headers are sortable', async ({ page 
   await expect(rateHeader).toHaveAttribute('aria-sort', 'ascending');
   await rateHeader.getByRole('button').click();
   await expect(rateHeader).toHaveAttribute('aria-sort', 'descending');
+});
+
+test('partial settlement and charges use unique IDs and keep folio balance consistent', async ({ page }) => {
+  await completeSetup(page);
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByPlaceholder('First name').fill('Musa');
+  await page.getByPlaceholder('Last name').fill('Bello');
+  await page.getByRole('button', { name: /COMPLETE CHECK-IN/ }).click();
+
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByRole('button', { name: /Add Bill/ }).click();
+  const chargeDialog = page.getByRole('dialog');
+  await chargeDialog.getByLabel(/Description/).fill('Laundry');
+  await chargeDialog.getByPlaceholder('0.00').fill('5000');
+  await chargeDialog.getByRole('button', { name: 'Add charge', exact: true }).click();
+
+  await page.getByRole('dialog').getByRole('button', { name: /Payments/ }).click();
+  await page.locator('main input[type=number]').nth(1).fill('50000');
+  await page.getByRole('button', { name: /SETTLE BILL \(WITHOUT CHECKOUT\)/ }).click();
+  await expect(page.getByText(/Bill settlement of ₦50,000\.00 recorded/)).toBeVisible();
+
+  const state = await page.evaluate(() => ({
+    guests: JSON.parse(localStorage.getItem('AmirableHM_guests') || '[]'),
+    folios: JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]'),
+    charges: JSON.parse(localStorage.getItem('AmirableHM_folioCharges') || '[]'),
+    payments: JSON.parse(localStorage.getItem('AmirableHM_paymentsLog') || '[]')
+  }));
+  // 100,000 room + 5,000 laundry - 50,000 payment = 55,000 (no double subtraction)
+  expect(state.folios[0].balance).toBe(55000);
+  expect(state.folios[0].status).toBe('ACTIVE');
+  expect(state.payments).toHaveLength(1);
+
+  const ids = [state.guests[0].id, state.folios[0].id, state.charges[0].id, state.payments[0].id];
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
+test('company City Ledger allocates receipts FIFO and holds surplus as credit', async ({ page }) => {
+  test.setTimeout(120_000);
+  await completeSetup(page);
+
+  await checkInAndLeaveUnpaid(page, 'Rm 103', 'Musa', 'Bello');
+  await checkInAndLeaveUnpaid(page, 'Rm 105', 'Ada', 'Okafor');
+
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]'));
+  expect(before).toHaveLength(2);
+  expect(before.every((f: any) => f.status === 'CHECKED_OUT' && f.balance > 0)).toBe(true);
+  const sorted = [...before].sort((a: any, b: any) =>
+    (a.arrival_date || '').localeCompare(b.arrival_date || '') || Number(a.folio_number) - Number(b.folio_number));
+  const total = sorted.reduce((s: number, f: any) => s + f.balance, 0);
+
+  // Create Acme Ltd with a deposit that is held as on-account credit
+  await page.getByRole('button', { name: 'Corporate', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Corporate & Company Payments/ })).toBeVisible();
+  await page.getByPlaceholder('Company name').fill('Acme Ltd');
+  await page.getByPlaceholder('Amount paid').fill('1000');
+  await page.getByRole('button', { name: /RECORD CORPORATE PAYMENT/ }).click();
+  await expect(page.getByRole('cell', { name: 'Acme Ltd', exact: true })).toBeVisible();
+
+  // Assign both unpaid checked-out folios to Acme Ltd
+  await openCityLedger(page);
+  await expect(page.getByRole('heading', { name: 'City Ledger' })).toBeVisible();
+  const assigns = page.locator('select[aria-label^="Assign company for Folio"]');
+  await expect(assigns).toHaveCount(2);
+  for (let i = 0; i < 2; i++) {
+    await assigns.first().selectOption({ label: 'Acme Ltd' });
+  }
+  await expect(page.getByRole('row', { name: /Acme Ltd/ }).first()).toContainText('₦1,000.00');
+
+  // Record a bulk corporate receipt larger than total outstanding
+  await page.getByRole('button', { name: 'Corporate', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Corporate & Company Payments/ })).toBeVisible();
+  await page.locator('#companypayments-select-existing-company-3').selectOption({ label: 'Acme Ltd' });
+  await page.getByPlaceholder('Amount paid').fill(String(total + 5000));
+  await expect(page.getByText(/Auto-allocation preview/)).toBeVisible();
+  await page.getByRole('button', { name: /RECORD CORPORATE PAYMENT/ }).click();
+
+  await expect.poll(async () => page.evaluate(() => {
+    const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');
+    return folios.length === 2 && folios.every((f: any) => f.balance === 0);
+  })).toBe(true);
+
+  const after = await page.evaluate(() => ({
+    payments: JSON.parse(localStorage.getItem('AmirableHM_paymentsLog') || '[]')
+  }));
+  const allocated = after.payments.filter((p: any) => p.company_id && p.folio_id != null);
+  const credits = after.payments.filter((p: any) => p.company_id && p.folio_id == null);
+  // FIFO: oldest folio settled in full before the next; surplus held on account
+  expect(allocated.reduce((s: number, p: any) => s + p.amount, 0)).toBe(total);
+  expect(allocated.some((p: any) => p.folio_id === sorted[0].id && p.amount === sorted[0].balance)).toBe(true);
+  expect(credits.reduce((s: number, p: any) => s + p.amount, 0)).toBe(6000);
+
+  await openCityLedger(page);
+  await expect(page.getByText('No outstanding city ledger entries.')).toBeVisible();
+});
+
+test('bulk clears City Ledger debts by payment or Admin write-off', async ({ page }) => {
+  test.setTimeout(150_000);
+  await completeSetup(page);
+
+  await checkInAndLeaveUnpaid(page, 'Rm 103', 'Musa', 'Bello');
+  await checkInAndLeaveUnpaid(page, 'Rm 105', 'Ada', 'Okafor');
+
+  await openCityLedger(page);
+  await page.getByLabel('Select all visible folios').check();
+  await page.getByRole('button', { name: /Bulk Clear \(2\)/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Bulk Clear City Ledger Debts')).toBeVisible();
+  await dialog.getByLabel('Reference (optional)').fill('BULK-001');
+  await dialog.getByRole('button', { name: /CLEAR 2 FOLIOS/ }).click();
+
+  await expect.poll(async () => page.evaluate(() => {
+    const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');
+    return folios.length === 2 && folios.every((f: any) => f.balance === 0);
+  })).toBe(true);
+  const paid = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_paymentsLog') || '[]'));
+  expect(paid.filter((p: any) => p.details?.includes('BULK-001')).length).toBe(2);
+  expect(paid.every((p: any) => p.payment_type === 'ADD PAYMENT')).toBe(true);
+  await expect(page.getByText('No outstanding city ledger entries.')).toBeVisible();
+
+  // Create one more unpaid folio, then clear it via Admin bad-debt write-off
+  await page.getByRole('button', { name: 'Whitney', exact: true }).click();
+  await checkInAndLeaveUnpaid(page, 'Rm 101', 'Chidi', 'Nwosu');
+
+  await openCityLedger(page);
+  await page.getByLabel('Select all visible folios').check();
+  await page.getByRole('button', { name: /Bulk Clear \(1\)/ }).click();
+  await page.getByRole('radio', { name: /Write off as bad debt/ }).check();
+  await page.getByLabel('Reason / Approval Note').fill('Approved by management');
+  await page.getByRole('button', { name: /WRITE OFF 1 FOLIO/ }).click();
+
+  await expect.poll(async () => page.evaluate(() => {
+    const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');
+    return folios.length === 3 && folios.every((f: any) => f.balance === 0);
+  })).toBe(true);
+  const afterWriteOff = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_paymentsLog') || '[]'));
+  const writeOffs = afterWriteOff.filter((p: any) => p.payment_type === 'WRITE_OFF');
+  expect(writeOffs).toHaveLength(1);
+  expect(writeOffs[0].amount).toBe(100000);
+  expect(writeOffs[0].details).toContain('Approved by management');
+
+  // Write-offs must not inflate Shift Collections (only the 60,000 payment counts)
+  await page.getByRole('button', { name: 'Shift', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Shift Collections Report/i })).toBeVisible();
+  await expect(page.getByText('₦60,000.00').first()).toBeVisible();
 });

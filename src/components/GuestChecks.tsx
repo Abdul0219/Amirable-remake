@@ -54,7 +54,7 @@ export const GuestChecks: React.FC<GuestChecksProps> = ({ onSelectFolio }) => {
         <div>
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <FileCheck className="w-6 h-6 text-[color:var(--gold)]" />
-            GUEST CHECKS & FOLIOS
+            Guest Checks & Folios
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Active and historical guest billing accounts</p>
         </div>

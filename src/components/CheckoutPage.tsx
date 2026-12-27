@@ -3,6 +3,7 @@ import { LogOut, Plus, Trash2, CheckCircle2, Building, DollarSign, FileText } fr
 import { formatCurrency, getPaymentMethods, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
+import { Card } from './ui';
 
 interface CheckoutPageProps {
   selectedRoomId?: number;
@@ -133,15 +134,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         <div>
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <LogOut className="w-6 h-6 text-[color:var(--red)]" />
-            GUEST CHECK OUT & SETTLEMENT
+            Guest Check Out & Settlement
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Settle charges, collect payments, and close active room folios</p>
         </div>
       </div>
 
       {/* Room Selection Row */}
-      <div className="bg-white p-4 rounded border border-[color:var(--border-beige)] shadow-sm flex flex-wrap items-center gap-4">
-        <label className="text-xs font-semibold text-gray-700" htmlFor="checkoutpage-select-occupied-room-0">Select Occupied Room:</label>
+      <Card className="flex flex-wrap items-center gap-4">
+        <label className="ui-label !mb-0" htmlFor="checkoutpage-select-occupied-room-0">Select Occupied Room:</label>
         <select id="checkoutpage-select-occupied-room-0"
           value={selectedRoomId || ''}
           onChange={e => {
@@ -157,7 +158,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               }
             }
           }}
-          className="text-xs p-2 border border-gray-300 rounded min-w-[280px] focus:border-[color:var(--gold)]"
+          className="ui-input !w-auto min-w-[280px]"
         >
           <option value="">-- Choose Occupied Room --</option>
           {occupiedRooms.map(r => {
@@ -170,12 +171,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             );
           })}
         </select>
-      </div>
+      </Card>
 
       {!selectedRoomId || !activeFolio || !activeGuest ? (
-        <div className="bg-white p-12 text-center rounded border border-gray-200 text-gray-500">
+        <Card className="p-12 text-center text-[color:var(--text-tertiary)]">
           <p className="text-sm font-medium">Select an occupied room above to proceed with check out.</p>
-        </div>
+        </Card>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left Column: Guest & Charges Breakdown */}

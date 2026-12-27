@@ -33,7 +33,7 @@ Companion to [DEPLOYMENT.md](DEPLOYMENT.md). This is the operational guide for i
 2. In *Utilities → Backup & Restore*, click **IMPORT JSON BACKUP FILE** and choose the backup.
 3. Review the confirmation dialog and click **Restore backup**.
 4. The app automatically creates a rolling SQLite safety copy in `<app_data>/backups/` (last 5) before applying any change.
-5. Confirm the toast reports all **18 sections** restored, the hotel name in the header updates, and you are signed out (restored user list invalidates the current session).
+5. Confirm the toast reports all **19 sections** restored, the hotel name in the header updates, and you are signed out (restored user list invalidates the current session).
 6. Sign back in and spot-check: a guest folio, charges, payments, room statuses, and role permissions.
 
 If a restore produces bad data, copy the newest `amirable_pre_restore_*.db` from `<app_data>/backups/` back over `amirable.db` with the app closed, then relaunch.
@@ -62,7 +62,9 @@ Diagnostic logs rotate at 500 entries in browser localStorage (`AmirableHM_appLo
 
 ## 7. Audit trail
 
-Every financial and user change (folios, charges, payments, journal entries, users, settings, permissions) is appended to the SQLite `audit_log` table with actor, action, entity, before/after JSON, and timestamp. Password fields are redacted. SQLite triggers block `UPDATE` and `DELETE` on this table. Preserve the database file — it is the system's financial audit record.
+Every financial and user change (folios, charges, payments, journal entries, users, settings, permissions, night audit runs) is appended to the SQLite `audit_log` table with actor, action, entity, before/after JSON, and timestamp. Password fields are redacted. SQLite triggers block `UPDATE` and `DELETE` on this table. Night audits are additionally tracked in `nightAuditRuns`: one POSTED run per audit date, with reversal recorded as `REVERSED` rather than deleted. Preserve the database file — it is the system's financial audit record.
+
+If the header shows **Save error — click for recovery**, click it to retry the pending SQLite save or to download an emergency JSON backup before closing the app. Error notifications stay on screen until dismissed.
 
 ## 8. Two-week parallel-run sign-off
 

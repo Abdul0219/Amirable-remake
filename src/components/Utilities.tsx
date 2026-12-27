@@ -6,11 +6,13 @@ import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationali
 import { requestConfirm, requestPrompt } from '../lib/dialogs';
 import { hashPassword, validatePasswordPolicy } from '../lib/crypto';
 import { validateBackup } from '../lib/backup';
+import { nextId } from '../lib/ids';
 import { downloadAppLog } from '../lib/logger';
-import { buildCurrentBackup, createAutoBackupBeforeRestore, createNativeDbBackup, applyBackupSnapshot } from '../lib/backupIO';
+import { downloadCurrentBackup, createAutoBackupBeforeRestore, createNativeDbBackup, applyBackupSnapshot } from '../lib/backupIO';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
+import { Card } from './ui';
 
 interface UtilitiesProps {
   viewMode: 'file-maintenance' | 'user-management' | 'role-settings' | 'system-settings' | 'export-data' | 'about-app' | 'about';
@@ -150,7 +152,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
     }
 
     const newUser: any = {
-      id: Date.now(),
+      id: nextId(),
       username: newUsername.trim(),
       passwordHash,
       fullname: newFullname.trim(),
@@ -255,18 +257,9 @@ export const Utilities: React.FC<UtilitiesProps> = ({
     showToast('Role permissions reset to defaults.', 'success');
   };
 
-  // Export versioned JSON Backup (all 18 state sections + schema metadata)
+  // Export versioned JSON Backup (all 19 state sections + schema metadata)
   const handleExportJSON = () => {
-    const json = JSON.stringify(buildCurrentBackup(), null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `AmirableHM_Backup_${todayStr()}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCurrentBackup();
     showToast('Complete backup exported.', 'success');
   };
 
@@ -368,7 +361,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
         <div className="border-b border-[color:var(--border-beige-light)] pb-3">
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <Settings className="w-6 h-6 text-[color:var(--gold)]" />
-            SYSTEM SETTINGS
+            System Settings
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Hotel profile, tax percentages, and default receipt policy</p>
         </div>
@@ -465,7 +458,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
         <div className="border-b border-[color:var(--border-beige-light)] pb-3">
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <Database className="w-6 h-6 text-[color:var(--gold)]" />
-            FILE MAINTENANCE (MASTER LOOKUP DATA)
+            File Maintenance (Master Lookup Data)
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Admin-configurable lookup tables and system drop-down options</p>
         </div>
@@ -551,7 +544,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
           <div>
             <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
               <UserCheck className="w-6 h-6 text-[color:var(--gold)]" />
-              USER MANAGEMENT & SECURITY
+              User Management & Security
             </h1>
             <p className="text-xs text-gray-500 mt-0.5">Manage operator accounts, roles, and password lockouts</p>
           </div>
@@ -624,7 +617,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
 
         {/* Add User Modal */}
         {showAddUser && (
-          <div className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
+          <div className="overlay-scroll desktop-scrollbar fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
             <div className="bg-white rounded-lg shadow-2xl max-w-md w-full p-6 border border-[color:var(--gold)]">
               <h3 className="font-serif font-bold text-base text-[color:var(--brand)] border-b pb-2 mb-4">
                 Create New User Account
@@ -712,7 +705,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
           <div>
             <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
               <Shield className="w-6 h-6 text-[color:var(--gold)]" />
-              ROLE SETTINGS & PERMISSIONS
+              Role Settings & Permissions
             </h1>
             <p className="text-xs text-gray-500 mt-0.5">Control which modules and actions each role can access</p>
           </div>
@@ -824,7 +817,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
         <div className="border-b border-[color:var(--border-beige-light)] pb-3">
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <Download className="w-6 h-6 text-[color:var(--blue-accent)]" />
-            ABOUT AMIRABLE HOTEL &amp; HOSPITALITY
+            About Amirable Hotel &amp; Hospitality
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Offline-first hotel &amp; hospitality management system</p>
         </div>
@@ -876,7 +869,7 @@ export const Utilities: React.FC<UtilitiesProps> = ({
       <div className="border-b border-[color:var(--border-beige-light)] pb-3">
         <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
           <Database className="w-6 h-6 text-[color:var(--gold)]" />
-          BACKUP, RESTORE & DATA EXPORT
+          Backup, Restore & Data Export
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">Versioned JSON backups, CSV data exports, and system reset</p>
       </div>
@@ -891,17 +884,17 @@ export const Utilities: React.FC<UtilitiesProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Full JSON Snapshot */}
-        <div className="bg-white p-6 rounded-lg border border-[color:var(--border-beige)] shadow-sm space-y-3 text-xs">
-          <h3 className="font-bold text-sm text-[color:var(--brand)] flex items-center gap-2 border-b pb-2">
-            <Download className="w-4 h-4 text-[color:var(--gold)]" />
+        <Card className="space-y-3 text-xs">
+          <h3 className="font-bold text-sm text-[color:var(--text-primary)] flex items-center gap-2 border-b border-[color:var(--border-subtle)] pb-2">
+            <Download className="w-4 h-4 text-[color:var(--accent)]" />
             Complete Database Backup (JSON)
           </h3>
-          <p className="text-gray-600">
+          <p className="text-[color:var(--text-secondary)]">
             Export a versioned, standalone JSON backup containing every state section — rooms, folios, charges, payments, inventory, master lists, permissions, and user accounts.
           </p>
           <button
             onClick={handleExportJSON}
-            className="w-full py-2.5 bg-[color:var(--brand)] hover:bg-[color:var(--brand-dark)] text-white font-bold rounded shadow flex items-center justify-center gap-2"
+            className="w-full py-2.5 ui-btn-primary flex items-center justify-center gap-2"
           >
             <Download className="w-4 h-4" />
             EXPORT COMPLETE BACKUP (JSON)
@@ -909,69 +902,59 @@ export const Utilities: React.FC<UtilitiesProps> = ({
           {isTauri() && (
             <button
               onClick={handleNativeBackup}
-              className="w-full py-2 border border-[color:var(--brand)] text-[color:var(--brand)] font-bold rounded flex items-center justify-center gap-2 hover:bg-[color:var(--surface-cream)]"
+              className="w-full py-2 ui-btn-secondary flex items-center justify-center gap-2"
             >
               <Database className="w-4 h-4" />
-              CREATE NATIVE SQLITE SAFETY COPY
+              Create Native SQLite Safety Copy
             </button>
           )}
-        </div>
+        </Card>
 
         {/* Restore Backup */}
-        <div className="bg-white p-6 rounded-lg border border-[color:var(--border-beige)] shadow-sm space-y-3 text-xs">
-          <h3 className="font-bold text-sm text-[color:var(--brand)] flex items-center gap-2 border-b pb-2">
+        <Card className="space-y-3 text-xs">
+          <h3 className="font-bold text-sm text-[color:var(--text-primary)] flex items-center gap-2 border-b border-[color:var(--border-subtle)] pb-2">
             <Upload className="w-4 h-4 text-[color:var(--green)]" />
             Restore Database Snapshot
           </h3>
-          <p className="text-gray-600">
+          <p className="text-[color:var(--text-secondary)]">
             Restore a previously exported JSON backup file to populate this machine with branch data.
           </p>
-          <label className="w-full py-2.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white font-bold rounded shadow flex items-center justify-center gap-2 cursor-pointer">
+          <label className="w-full py-2.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white font-semibold rounded-[var(--radius-sm)] flex items-center justify-center gap-2 cursor-pointer transition-colors">
             <Upload className="w-4 h-4" />
-            IMPORT JSON BACKUP FILE
+            Import JSON Backup File
             <input type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
           </label>
-        </div>
+        </Card>
       </div>
 
       {/* CSV Export Options */}
-      <div className="bg-white p-6 rounded-lg border border-[color:var(--border-beige)] shadow-sm space-y-4 text-xs">
-        <h3 className="font-bold text-sm text-[color:var(--brand)] flex items-center gap-2 border-b pb-2">
-          <FileSpreadsheet className="w-4 h-4 text-[color:var(--gold)]" />
+      <Card className="space-y-4 text-xs">
+        <h3 className="font-bold text-sm text-[color:var(--text-primary)] flex items-center gap-2 border-b border-[color:var(--border-subtle)] pb-2">
+          <FileSpreadsheet className="w-4 h-4 text-[color:var(--accent)]" />
           CSV Table Data Exports (PapaParse)
         </h3>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <button
-            onClick={() => exportToCSV(`Guests_Export_${todayStr()}.csv`, allAppData.guests || [])}
-            className="p-3 bg-[color:var(--surface-cream)] border border-[color:var(--border-beige-mid)] rounded hover:border-[color:var(--gold)] font-semibold text-gray-800 text-center"
-          >
-            Export Guests CSV
-          </button>
-          <button
-            onClick={() => exportToCSV(`Folios_Export_${todayStr()}.csv`, allAppData.folios || [])}
-            className="p-3 bg-[color:var(--surface-cream)] border border-[color:var(--border-beige-mid)] rounded hover:border-[color:var(--gold)] font-semibold text-gray-800 text-center"
-          >
-            Export Folios CSV
-          </button>
-          <button
-            onClick={() => exportToCSV(`Charges_Export_${todayStr()}.csv`, allAppData.charges || [])}
-            className="p-3 bg-[color:var(--surface-cream)] border border-[color:var(--border-beige-mid)] rounded hover:border-[color:var(--gold)] font-semibold text-gray-800 text-center"
-          >
-            Export Charges CSV
-          </button>
-          <button
-            onClick={() => exportToCSV(`Payments_Export_${todayStr()}.csv`, allAppData.payments || [])}
-            className="p-3 bg-[color:var(--surface-cream)] border border-[color:var(--border-beige-mid)] rounded hover:border-[color:var(--gold)] font-semibold text-gray-800 text-center"
-          >
-            Export Payments CSV
-          </button>
+          {[
+            { label: 'Export Guests CSV', file: `Guests_Export_${todayStr()}.csv`, rows: allAppData.guests || [] },
+            { label: 'Export Folios CSV', file: `Folios_Export_${todayStr()}.csv`, rows: allAppData.folios || [] },
+            { label: 'Export Charges CSV', file: `Charges_Export_${todayStr()}.csv`, rows: allAppData.charges || [] },
+            { label: 'Export Payments CSV', file: `Payments_Export_${todayStr()}.csv`, rows: allAppData.payments || [] },
+          ].map(item => (
+            <button
+              key={item.label}
+              onClick={() => exportToCSV(item.file, item.rows)}
+              className="p-3 ui-btn-secondary font-semibold text-center"
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
-      </div>
+      </Card>
 
       {/* Danger Zone */}
       {isAdmin && (
-        <div className="bg-[color:var(--surface-cream)] p-6 rounded-lg border border-[color:var(--red)] space-y-4 text-xs">
+        <Card className="space-y-4 text-xs !border-[color:var(--red)]">
           <h3 className="font-bold text-sm text-[color:var(--red)] flex items-center gap-2 border-b border-[color:var(--red)] pb-2">
             <AlertTriangle className="w-5 h-5 text-[color:var(--red)]" />
             Administrative Danger Zone
@@ -980,18 +963,18 @@ export const Utilities: React.FC<UtilitiesProps> = ({
           <div className="flex flex-col sm:flex-row gap-4">
             <button
               onClick={onResetFinances}
-              className="flex-1 py-2.5 bg-[color:var(--gold)] hover:bg-[color:var(--gold-dark)] text-white font-bold rounded shadow text-center"
+              className="flex-1 py-2.5 bg-[color:var(--gold)] hover:bg-[color:var(--gold-dark)] text-white font-semibold rounded-[var(--radius-sm)] shadow-xs text-center transition-colors"
             >
-              RESET FINANCIAL TRANSACTIONS
+              Reset Financial Transactions
             </button>
             <button
               onClick={onResetApp}
-              className="flex-1 py-2.5 bg-[color:var(--red)] hover:bg-[color:var(--red-dark)] text-white font-bold rounded shadow text-center"
+              className="flex-1 py-2.5 ui-btn-danger text-center"
             >
-              RESET ENTIRE SYSTEM & WIPE ALL DATA
+              Reset Entire System & Wipe All Data
             </button>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

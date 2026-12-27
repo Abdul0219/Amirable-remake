@@ -1,11 +1,13 @@
 ﻿import React, { useState } from 'react';
-import { Users, Search, Edit2, Trash2, Plus, X } from 'lucide-react';
+import { Users, Search, Edit2, Trash2, Plus, UserPlus, Pencil } from 'lucide-react';
 import { Guest } from '../types';
 import { requestConfirm } from '../lib/dialogs';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 import { useTableSort } from '../lib/tableSort';
+import { nextId } from '../lib/ids';
+import { Button, Card, Field, ModalShell } from './ui';
 
 const GUEST_SORT = {
   guest_id: (g: Guest) => g.guest_id,
@@ -79,7 +81,7 @@ export const GuestList: React.FC<GuestListProps> = () => {
       return;
     }
     const newG: Guest = {
-      id: Date.now(),
+      id: nextId(),
       guest_id: String(Math.floor(1000 + Math.random() * 9000)),
       firstname: firstname.trim(),
       surname: surname.trim(),
@@ -124,146 +126,132 @@ export const GuestList: React.FC<GuestListProps> = () => {
         <div>
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <Users className="w-6 h-6 text-[color:var(--gold)]" />
-            GUEST DIRECTORY
+            Guest Directory
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Master directory of all registered hotel guests</p>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="relative w-64">
-            <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-gray-500" />
+            <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-[color:var(--text-tertiary)]" aria-hidden="true" />
             <input
               type="text"
               placeholder="Search by name, phone, ID..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[color:var(--border-beige-mid)] rounded focus:outline-none focus:border-[color:var(--gold)]"
+              className="ui-input !pl-8 !py-1.5"
             />
           </div>
 
           {isAdmin && (
-            <button
-              onClick={openAdd}
-              className="px-3 py-1.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white text-xs font-bold rounded flex items-center gap-1 shadow transition-colors"
-            >
-              <Plus className="w-4 h-4" /> ADD GUEST
-            </button>
+            <Button onClick={openAdd}>
+              <Plus className="w-4 h-4" aria-hidden="true" /> Add Guest
+            </Button>
           )}
         </div>
       </div>
 
       {/* Add Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-2xl max-w-md w-full p-6 border border-[color:var(--gold)]">
-            <h3 className="font-serif font-bold text-base text-[color:var(--brand)] border-b pb-2 mb-4">
-              Create New Guest Profile
-            </h3>
-            <form onSubmit={handleAddSubmit} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-designation-0">Designation</label>
-                  <input id="guestlist-designation-0" type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-sex-1">Sex</label>
-                  <select id="guestlist-sex-1" value={sex} onChange={e => setSex(e.target.value)} className="w-full p-2 border border-gray-300 rounded">
-                    <option value="M">Male</option>
-                    <option value="F">Female</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-first-name-2">First Name *</label>
-                  <input id="guestlist-first-name-2" type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-surname-3">Surname *</label>
-                  <input id="guestlist-surname-3" type="text" value={surname} onChange={e => setSurname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-phone-number-4">Phone Number</label>
-                  <input id="guestlist-phone-number-4" type="text" value={phone} onChange={e => setPhone(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-nationality-5">Nationality</label>
-                  <input id="guestlist-nationality-5" type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-address-6">Address</label>
-                <input id="guestlist-address-6" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-              </div>
-              <div className="flex justify-end gap-2 pt-3 border-t">
-                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 border border-gray-300 rounded text-gray-700">Cancel</button>
-                <button type="submit" className="px-5 py-2 bg-[color:var(--brand)] text-white font-bold rounded hover:bg-[color:var(--brand-dark)]">SAVE GUEST PROFILE</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ModalShell
+          title="Create New Guest Profile"
+          subtitle="Register a guest in the master directory"
+          icon={<UserPlus className="w-4 h-4" />}
+          onClose={() => setShowAddModal(false)}
+          maxWidthClass="max-w-lg"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setShowAddModal(false)}>Cancel</Button>
+              <Button type="submit" form="guest-add-form">Save Guest Profile</Button>
+            </>
+          }
+        >
+          <form id="guest-add-form" onSubmit={handleAddSubmit} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Designation" htmlFor="guestlist-designation-0">
+                <input id="guestlist-designation-0" type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="ui-input" />
+              </Field>
+              <Field label="Sex" htmlFor="guestlist-sex-1">
+                <select id="guestlist-sex-1" value={sex} onChange={e => setSex(e.target.value)} className="ui-input">
+                  <option value="M">Male</option>
+                  <option value="F">Female</option>
+                </select>
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="First Name" htmlFor="guestlist-first-name-2" required>
+                <input id="guestlist-first-name-2" type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="ui-input" required />
+              </Field>
+              <Field label="Surname" htmlFor="guestlist-surname-3" required>
+                <input id="guestlist-surname-3" type="text" value={surname} onChange={e => setSurname(e.target.value)} className="ui-input" required />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Phone Number" htmlFor="guestlist-phone-number-4">
+                <input id="guestlist-phone-number-4" type="text" value={phone} onChange={e => setPhone(e.target.value)} className="ui-input" />
+              </Field>
+              <Field label="Nationality" htmlFor="guestlist-nationality-5">
+                <input id="guestlist-nationality-5" type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="ui-input" />
+              </Field>
+            </div>
+            <Field label="Address" htmlFor="guestlist-address-6">
+              <input id="guestlist-address-6" type="text" value={address} onChange={e => setAddress(e.target.value)} className="ui-input" />
+            </Field>
+          </form>
+        </ModalShell>
       )}
 
       {/* Edit Modal */}
       {editModalOpen && (
-        <div className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-2xl max-w-md w-full p-6 border border-[color:var(--gold)]">
-            <div className="flex justify-between items-center border-b pb-2 mb-4">
-              <h3 className="font-serif font-bold text-base text-[color:var(--brand)]">Edit Guest Profile</h3>
-              <button onClick={() => setEditGuest(null)} className="p-1 hover:bg-gray-100 rounded">
-                <X className="w-4 h-4 text-gray-500" />
-              </button>
+        <ModalShell
+          title="Edit Guest Profile"
+          subtitle="Update registration details for this guest"
+          icon={<Pencil className="w-4 h-4" />}
+          onClose={() => setEditGuest(null)}
+          maxWidthClass="max-w-lg"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setEditGuest(null)}>Cancel</Button>
+              <Button type="submit" form="guest-edit-form">Update Guest Profile</Button>
+            </>
+          }
+        >
+          <form id="guest-edit-form" onSubmit={handleEditSubmit} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Designation" htmlFor="guestlist-designation-7">
+                <input id="guestlist-designation-7" type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="ui-input" />
+              </Field>
+              <Field label="Sex" htmlFor="guestlist-sex-8">
+                <select id="guestlist-sex-8" value={sex} onChange={e => setSex(e.target.value)} className="ui-input">
+                  <option value="M">Male</option>
+                  <option value="F">Female</option>
+                </select>
+              </Field>
             </div>
-            <form onSubmit={handleEditSubmit} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-designation-7">Designation</label>
-                  <input id="guestlist-designation-7" type="text" value={designation} onChange={e => setDesignation(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-sex-8">Sex</label>
-                  <select id="guestlist-sex-8" value={sex} onChange={e => setSex(e.target.value)} className="w-full p-2 border border-gray-300 rounded">
-                    <option value="M">Male</option>
-                    <option value="F">Female</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-first-name-9">First Name *</label>
-                  <input id="guestlist-first-name-9" type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-surname-10">Surname *</label>
-                  <input id="guestlist-surname-10" type="text" value={surname} onChange={e => setSurname(e.target.value)} className="w-full p-2 border border-gray-300 rounded" required />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-phone-number-11">Phone Number</label>
-                  <input id="guestlist-phone-number-11" type="text" value={phone} onChange={e => setPhone(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-nationality-12">Nationality</label>
-                  <input id="guestlist-nationality-12" type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1" htmlFor="guestlist-address-13">Address</label>
-                <input id="guestlist-address-13" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full p-2 border border-gray-300 rounded" />
-              </div>
-              <div className="flex justify-end gap-2 pt-3 border-t">
-                <button type="button" onClick={() => setEditGuest(null)} className="px-4 py-2 border border-gray-300 rounded text-gray-700">Cancel</button>
-                <button type="submit" className="px-5 py-2 bg-[color:var(--brand)] text-white font-bold rounded hover:bg-[color:var(--brand-dark)]">UPDATE GUEST PROFILE</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="First Name" htmlFor="guestlist-first-name-9" required>
+                <input id="guestlist-first-name-9" type="text" value={firstname} onChange={e => setFirstname(e.target.value)} className="ui-input" required />
+              </Field>
+              <Field label="Surname" htmlFor="guestlist-surname-10" required>
+                <input id="guestlist-surname-10" type="text" value={surname} onChange={e => setSurname(e.target.value)} className="ui-input" required />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Phone Number" htmlFor="guestlist-phone-number-11">
+                <input id="guestlist-phone-number-11" type="text" value={phone} onChange={e => setPhone(e.target.value)} className="ui-input" />
+              </Field>
+              <Field label="Nationality" htmlFor="guestlist-nationality-12">
+                <input id="guestlist-nationality-12" type="text" value={nationality} onChange={e => setNationality(e.target.value)} className="ui-input" />
+              </Field>
+            </div>
+            <Field label="Address" htmlFor="guestlist-address-13">
+              <input id="guestlist-address-13" type="text" value={address} onChange={e => setAddress(e.target.value)} className="ui-input" />
+            </Field>
+          </form>
+        </ModalShell>
       )}
 
-      <div className="bg-white rounded border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
+      <Card padded={false} className="max-h-[65vh] overflow-auto">
         <table className="w-full text-xs text-left">
           <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white font-semibold">
             <tr>
@@ -337,7 +325,7 @@ export const GuestList: React.FC<GuestListProps> = () => {
             )}
           </tbody>
         </table>
-      </div>
+      </Card>
     </div>
   );
 };

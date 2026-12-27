@@ -41,7 +41,12 @@ export function rebillFolio(
   }
 
   const asOf = throughDate || todayStr();
-  const endDate = folio.departure_date && folio.departure_date > asOf ? folio.departure_date : asOf;
+  // Closed/check-out folios must never accrue extra nights after departure;
+  // active folios honour booked nights and bill additional stayed nights.
+  const endDate =
+    folio.status !== 'ACTIVE' && folio.departure_date
+      ? folio.departure_date
+      : (folio.departure_date && folio.departure_date > asOf ? folio.departure_date : asOf);
   const billedNights = calcNightsBetween(folio.arrival_date, endDate) || folio.nights || 1;
   const roomCharge = (folio.rate_per_night || 0) * billedNights;
 

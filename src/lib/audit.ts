@@ -21,7 +21,7 @@ export type AuditDelta = Omit<AuditEntry, 'actor'>;
 export const AUDIT_COLLECTIONS = [
   'folios', 'charges', 'payments', 'transactions', 'users',
   'employees', 'payrollRecords', 'categories', 'accounts',
-  'reservations', 'rooms', 'companies'
+  'reservations', 'rooms', 'companies', 'nightAuditRuns'
 ] as const;
 
 /** Single-object settings whose changes are audited as a whole. */

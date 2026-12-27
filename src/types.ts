@@ -51,6 +51,7 @@ export interface Folio {
   discount_amount?: number;
   is_complimentary?: number;
   bill_to?: string;
+  company_id?: number | null;
   notification?: string;
   bill_comment?: string;
   balance: number;
@@ -72,7 +73,8 @@ export interface FolioCharge {
 
 export interface Payment {
   id: number;
-  folio_id: number;
+  folio_id: number | null;
+  company_id?: number | null;
   amount: number;
   payment_method: string;
   payment_type: 'ADD PAYMENT' | 'REFUND' | 'DEPOSIT' | 'ADVANCE' | string;
@@ -237,4 +239,24 @@ export interface SystemSettings {
 
 export interface RolePermissions {
   [role: string]: string[];
+}
+
+export interface NightAuditEntry {
+  folioId: number;
+  roomId: number;
+  amount: number;
+}
+
+/** Immutable record of a day-end audit run; never deleted, only reversed. */
+export interface NightAuditRun {
+  id: number;
+  auditDate: string;
+  status: 'POSTED' | 'REVERSED';
+  actor: string;
+  roomsCharged: number;
+  totalPosted: number;
+  entries: NightAuditEntry[];
+  createdAt: string;
+  reversedAt?: string;
+  reversedBy?: string;
 }

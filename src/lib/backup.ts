@@ -26,6 +26,7 @@ export const BACKUP_KEYS = [
   'payrollRecords',
   'users',
   'journalEntries',
+  'nightAuditRuns',
   'rolePermissions',
   'firstRunCompleted'
 ] as const;
@@ -52,6 +53,7 @@ const KEY_TYPES: Record<BackupKey, ExpectedType> = {
   payrollRecords: 'array',
   users: 'array',
   journalEntries: 'array',
+  nightAuditRuns: 'array',
   rolePermissions: 'object',
   firstRunCompleted: 'boolean'
 };
@@ -84,6 +86,7 @@ export interface DataStoreSnapshot {
   payrollRecords: unknown;
   users: unknown;
   transactions: unknown;
+  nightAuditRuns?: unknown;
   rolePermissions: unknown;
 }
 
@@ -128,6 +131,7 @@ export function buildBackupSnapshot(
       payrollRecords: state.payrollRecords,
       users: state.users,
       journalEntries: state.transactions,
+      nightAuditRuns: state.nightAuditRuns ?? [],
       rolePermissions: state.rolePermissions,
       firstRunCompleted
     }

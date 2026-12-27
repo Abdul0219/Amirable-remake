@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react';
-import { PlusCircle, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { PlusCircle } from 'lucide-react';
 import { formatCurrency } from '../lib/storage';
-import { useModalA11y } from '../lib/useModalA11y';
+import { Button, Field, ModalShell } from './ui';
 
 interface AddChargeModalProps {
   roomNumber: string;
@@ -22,9 +22,6 @@ export const AddChargeModal: React.FC<AddChargeModalProps> = ({
   onClose,
   onSubmit,
 }) => {
-  const overlayRef = useRef<HTMLDivElement>(null);
-  useModalA11y(onClose, true, overlayRef);
-
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [chargeType, setChargeType] = useState('OTHER');
@@ -48,116 +45,75 @@ export const AddChargeModal: React.FC<AddChargeModalProps> = ({
   };
 
   return (
-    <div
-      ref={overlayRef}
-      className="fixed inset-0 bg-black/60 z-[1200] flex items-center justify-center p-4"
-      role="presentation"
+    <ModalShell
+      title="Add Folio Charge"
+      subtitle={`Room ${roomNumber} · ${guestName}`}
+      icon={<PlusCircle className="w-5 h-5" aria-hidden="true" />}
+      onClose={onClose}
+      maxWidthClass="max-w-md"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="success" onClick={handleSubmit}>Add charge</Button>
+        </>
+      }
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="add-charge-title"
-        className="max-w-md w-full bg-[color:var(--surface-cream-light)] border border-[color:var(--gold)] rounded-lg shadow-2xl overflow-hidden"
-      >
-        <div className="flex items-center justify-between gap-3 bg-[color:var(--brand)] text-white px-5 py-3">
-          <div className="flex items-center gap-2">
-            <PlusCircle className="w-5 h-5" aria-hidden="true" />
-            <h2 id="add-charge-title" className="font-bold text-sm uppercase tracking-tight">
-              Add Folio Charge
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close add charge dialog"
-            className="rounded p-1 text-white/80 hover:bg-white/10 hover:text-white"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <div className="rounded-[var(--radius-md)] border border-[color:var(--border-subtle)] bg-[color:var(--surface-subtle)] px-3.5 py-2.5 text-xs">
+          <div className="font-semibold text-[color:var(--text-primary)]"><strong>Room {roomNumber}</strong> · {guestName}</div>
+          <div className="mt-0.5 text-[color:var(--text-tertiary)]">Folio #{folioNumber} · Current balance {formatCurrency(currentBalance)}</div>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4">
-          <div className="rounded border border-[color:var(--border-beige)] bg-[color:var(--surface-cream)] px-3 py-2 text-xs">
-            <div><strong>Room {roomNumber}</strong> · {guestName}</div>
-            <div className="text-gray-600">Folio #{folioNumber} · Current balance {formatCurrency(currentBalance)}</div>
-          </div>
+        <Field label="Description" htmlFor="charge-description" required>
+          <input
+            id="charge-description"
+            type="text"
+            autoFocus
+            value={description}
+            onChange={e => { setDescription(e.target.value); setError(null); }}
+            placeholder="e.g. Dining, Laundry, Room Service"
+            aria-invalid={!!error && !description.trim()}
+            className="ui-input"
+          />
+        </Field>
 
-          <div>
-            <label htmlFor="charge-description" className="block text-xs font-bold text-[color:var(--brand)] mb-1">
-              Description *
-            </label>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Amount (₦)" htmlFor="charge-amount" required>
             <input
-              id="charge-description"
-              type="text"
-              autoFocus
-              value={description}
-              onChange={e => { setDescription(e.target.value); setError(null); }}
-              placeholder="e.g. Dining, Laundry, Room Service"
-              aria-invalid={!!error && !description.trim()}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:border-[color:var(--accent)]"
+              id="charge-amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={e => { setAmount(e.target.value); setError(null); }}
+              placeholder="0.00"
+              aria-invalid={!!error && !validAmount}
+              className="ui-input tabular-nums"
             />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="charge-amount" className="block text-xs font-bold text-[color:var(--brand)] mb-1">
-                Amount (₦) *
-              </label>
-              <input
-                id="charge-amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={amount}
-                onChange={e => { setAmount(e.target.value); setError(null); }}
-                placeholder="0.00"
-                aria-invalid={!!error && !validAmount}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:border-[color:var(--accent)]"
-              />
-            </div>
-            <div>
-              <label htmlFor="charge-type" className="block text-xs font-bold text-[color:var(--brand)] mb-1">
-                Category
-              </label>
-              <select
-                id="charge-type"
-                value={chargeType}
-                onChange={e => setChargeType(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:border-[color:var(--accent)]"
-              >
-                {CHARGE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-          </div>
-
-          {error && (
-            <p role="alert" className="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-[color:var(--red-dark)]">
-              {error}
-            </p>
-          )}
-
-          <div className="rounded border border-[color:var(--gold)] bg-[color:var(--surface-cream)] px-3 py-2 flex justify-between items-center text-xs font-semibold">
-            <span>Projected folio balance</span>
-            <strong className="text-sm text-[color:var(--brand)]" aria-live="polite">{formatCurrency(projectedBalance)}</strong>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-[color:var(--border-beige)]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 border border-slate-300 bg-white rounded text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          </Field>
+          <Field label="Category" htmlFor="charge-type">
+            <select
+              id="charge-type"
+              value={chargeType}
+              onChange={e => setChargeType(e.target.value)}
+              className="ui-input"
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white rounded text-xs font-bold"
-            >
-              Add charge
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+              {CHARGE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </Field>
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-[var(--radius-sm)] border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-[color:var(--red-dark)]">
+            {error}
+          </p>
+        )}
+
+        <div className="rounded-[var(--radius-md)] border border-[color:var(--accent-soft-border)] bg-[color:var(--accent-soft-bg)] px-3.5 py-2.5 flex justify-between items-center text-xs font-medium text-[color:var(--accent-soft-fg)]">
+          <span>Projected folio balance</span>
+          <strong className="text-sm font-bold tabular-nums" aria-live="polite">{formatCurrency(projectedBalance)}</strong>
+        </div>
+      </form>
+    </ModalShell>
   );
 };

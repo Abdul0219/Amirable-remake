@@ -2,8 +2,19 @@ import Papa from 'papaparse';
 import { useSyncStore } from '../store/syncStore';
 import { RoomCategory, RolePermissions } from '../types';
 import { SaveQueue } from './saveQueue.ts';
+import {
+  isServerMode, fetchServerState, saveServerState, serverFetch,
+  serverCreateBackup, serverRestoreBackup, getServerToken
+} from './transport.ts';
 
 const STORAGE_PREFIX = 'AmirableHM_';
+let hydrating = false;
+
+/** Apply store updates during hydration without queuing them back as saves. */
+export function runSilently(fn: () => void): void {
+  hydrating = true;
+  try { fn(); } finally { hydrating = false; }
+}
 
 // --- Tauri detection and invoke wrapper ---
 
@@ -13,7 +24,7 @@ export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-useSyncStore.getState().setBackendMode(isTauri() ? 'tauri' : 'browser');
+useSyncStore.getState().setBackendMode(isServerMode() ? 'server' : isTauri() ? 'tauri' : 'browser');
 
 async function getInvoke(): Promise<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>> {
   if (tauriInvoke) return tauriInvoke;
@@ -35,15 +46,42 @@ async function getInvoke(): Promise<(cmd: string, args?: Record<string, unknown>
 
 const _saveQueue = new SaveQueue<Record<string, any>>({
   send: async (full) => {
+    if (isServerMode()) {
+      await saveServerState(full);
+      return;
+    }
     const invoke = await getInvoke();
     await invoke('save_state', { data: JSON.stringify(full) });
   },
   onSaved: (ts) => useSyncStore.getState().markSaved(ts),
-  onError: (msg) => useSyncStore.getState().markSaveError(msg),
+  onError: (msg) => useSyncStore.getState().markSaveError(
+    isServerMode()
+      ? 'Could not save to the server. Your changes are still pending — retry or export a backup.'
+      : msg
+  ),
 });
 
-/** Load ALL state from the Tauri SQLite backend (called once on mount). */
+/** Seed the save queue with authoritative data (called after server login/hydration). */
+export function seedSaveQueue(full: Record<string, any>): void {
+  _saveQueue.seed(full);
+}
+
+/** Load ALL state from the shared server or the Tauri SQLite backend. */
 export async function loadAllFromBackend(): Promise<Record<string, any> | null> {
+  if (isServerMode()) {
+    if (!getServerToken()) return null;
+    try {
+      const { data } = await fetchServerState();
+      _saveQueue.seed(data);
+      useSyncStore.getState().setBackendMode('server');
+      useSyncStore.getState().setHydrated(true);
+      return data;
+    } catch (e) {
+      console.error('Failed to load state from server', e);
+      useSyncStore.getState().markSaveError('Could not read data from the server. Sign in again to reconnect.');
+      return null;
+    }
+  }
   if (!isTauri()) return null;
   try {
     const invoke = await getInvoke();
@@ -64,17 +102,18 @@ export async function loadAllFromBackend(): Promise<Record<string, any> | null> 
   }
 }
 
-/** Queue a save to the Tauri SQLite backend with debounce + retry backoff. */
+/** Queue a save to the server or Tauri SQLite backend with debounce + retry backoff. */
 function queueSave(key: string, data: any): void {
-  if (!isTauri()) return;
+  if (hydrating) return;
+  if (!isServerMode() && !isTauri()) return;
   if (!useSyncStore.getState().hydrated) return;
   _saveQueue.enqueue(key, data);
 }
 
 /**
  * Atomically replace the entire persisted state (used by backup restore).
- * Writes every key to localStorage in browser mode and performs a single
- * transactional save_state call in Tauri mode.
+ * Writes every key to localStorage in browser mode, performs a single
+ * transactional save_state call in Tauri mode, or a server-side atomic restore.
  */
 export async function replaceAllState(full: Record<string, unknown>): Promise<void> {
   for (const [key, value] of Object.entries(full)) {
@@ -84,6 +123,17 @@ export async function replaceAllState(full: Record<string, unknown>): Promise<vo
       console.error('Failed to write ' + key + ' to local storage', e);
     }
   }
+  if (isServerMode()) {
+    await serverRestoreBackup({
+      format: 'amirable-hm-backup',
+      schemaVersion: 1,
+      appVersion: '1.0.0',
+      exportedAt: new Date().toISOString(),
+      data: full
+    });
+    _saveQueue.seed(full as Record<string, any>);
+    return;
+  }
   if (isTauri()) {
     await _saveQueue.replaceAll(full);
   } else {
@@ -91,8 +141,33 @@ export async function replaceAllState(full: Record<string, unknown>): Promise<vo
   }
 }
 
-/** Invoke a native Tauri command (no-op null in browser mode). */
+/** Manually retry a failed SQLite save flush (used by the header save-error banner). */
+export async function retryPendingSave(): Promise<boolean> {
+  if (!isTauri()) return true;
+  useSyncStore.getState().clearSaveError();
+  const ok = await _saveQueue.flush();
+  if (!ok && !useSyncStore.getState().saveError) {
+    useSyncStore.getState().markSaveError('Save retry failed. Your changes are still in memory — export a JSON backup now.');
+  }
+  return ok;
+}
+
+/** Invoke a native Tauri command or its shared-server REST equivalent. */
 export async function invokeNative<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
+  if (isServerMode()) {
+    if (cmd === 'append_audit') {
+      await serverFetch('/api/audit', { method: 'POST', body: JSON.stringify({ entry: args }) });
+      return null;
+    }
+    if (cmd === 'read_audit') {
+      const r = await serverFetch('/api/audit?limit=' + Number(args?.limit || 200));
+      return JSON.stringify(r.entries || []) as T;
+    }
+    if (cmd === 'backup_db_auto' || cmd === 'backup_db') {
+      return await serverCreateBackup() as T;
+    }
+    return null;
+  }
   if (!isTauri()) return null;
   const invoke = await getInvoke();
   return invoke(cmd, args) as Promise<T>;

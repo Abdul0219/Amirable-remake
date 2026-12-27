@@ -101,8 +101,8 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[color:var(--brand-deep)] via-[color:var(--brand)] to-[color:var(--brand-deep)] flex items-center justify-center p-4">
-      <div className="bg-[color:var(--surface-cream-light)] rounded-xl shadow-2xl border border-[color:var(--gold)] max-w-xl w-full p-8 space-y-6 text-xs text-gray-800">
+    <div className="overlay-scroll desktop-scrollbar h-dvh bg-gradient-to-br from-[color:var(--brand-deep)] via-[color:var(--brand)] to-[color:var(--brand-deep)] flex items-center justify-center p-4">
+      <div className="modal-modern bg-[color:var(--surface)] rounded-[var(--radius-xl)] shadow-[var(--shadow-modal)] border border-[color:var(--border-subtle)] max-w-xl w-full p-8 space-y-6 text-xs text-[color:var(--text-primary)]">
         {/* Header */}
         <div className="text-center space-y-2 border-b border-[color:var(--border-beige)] pb-4">
           <img

@@ -29,9 +29,9 @@ export const UnavailableRoomModal: React.FC<UnavailableRoomModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Availability options for Room ${room.room_number}`}
-      className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4"
+      className="overlay-scroll desktop-scrollbar fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] flex items-center justify-center p-4"
     >
-      <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full border border-blue-400 overflow-hidden text-xs text-slate-800">
+      <div className="modal-modern bg-[color:var(--surface)] rounded-[var(--radius-xl)] shadow-[var(--shadow-modal)] max-w-lg w-full border border-[color:var(--border-subtle)] overflow-hidden text-xs text-[color:var(--text-primary)]">
         {/* Header */}
         <div className="bg-slate-900 text-white p-4 flex items-center justify-between border-b-2 border-blue-600">
           <div className="flex items-center gap-3">

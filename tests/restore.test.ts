@@ -40,6 +40,12 @@ function seedRichState() {
   d.setPayrollRecords([{ id: 1, employee_id: 1, amount: 50000 } as any]);
   d.setUsers([{ id: 1, username: 'admin', passwordHash: 'pbkdf2_sha256$310000$aa$bb', role: 'Admin', status: 'Active', failedAttempts: 0 } as any]);
   d.setTransactions([{ id: 1, reference: 'JV-1', amount: 1000 } as any]);
+  d.setNightAuditRuns([{
+    id: 99, auditDate: '2026-12-01', status: 'POSTED', actor: 'admin',
+    roomsCharged: 1, totalPosted: 30000,
+    entries: [{ folioId: 1, roomId: 1, amount: 30000 }],
+    createdAt: '2026-12-02T00:00:00.000Z'
+  }]);
   d.setRolePermissions({ Admin: ['whitney-board'] } as any);
   useAuthStore.getState().setIsFirstRun(false);
 }
@@ -48,19 +54,19 @@ test('backup -> restore round-trip preserves every state section', async () => {
   seedRichState();
   const backup = buildCurrentBackup();
   assert.equal(backup.schemaVersion, 1);
-  assert.equal(Object.keys(backup.data).length, 19);
+  assert.equal(Object.keys(backup.data).length, 20);
 
   // Wipe every section to simulate a fresh/damaged machine
   const d = useDataStore.getState();
   d.setRooms([]); d.setGuests([]); d.setFolios([]); d.setCharges([]); d.setPayments([]);
   d.setCompanies([]); d.setAccounts([]); d.setReservations([]); d.setMenuItems([]);
   d.setStockItems([]); d.setMovements([]); d.setEmployees([]); d.setPayrollRecords([]);
-  d.setTransactions([]); d.setCategories([]); d.setUsers([]); d.setRolePermissions({} as any);
+  d.setTransactions([]); d.setNightAuditRuns([]); d.setCategories([]); d.setUsers([]); d.setRolePermissions({} as any);
   useAuthStore.getState().setIsFirstRun(true);
 
   const genBefore = getRestoreGeneration();
   const count = await applyBackupSnapshot(backup.data);
-  assert.equal(count, 18); // 18 store setters + firstRunCompleted handled separately
+  assert.equal(count, 19); // 19 store setters + firstRunCompleted handled separately
   assert.equal(getRestoreGeneration(), genBefore + 1);
   assert.equal(isRestoreInProgress(), false);
 
@@ -82,6 +88,7 @@ test('backup -> restore round-trip preserves every state section', async () => {
   assert.equal(s.payrollRecords[0].amount, 50000);
   assert.equal(s.users[0].username, 'admin');
   assert.equal(s.transactions[0].reference, 'JV-1');
+  assert.equal(s.nightAuditRuns[0].auditDate, '2026-12-01');
   assert.deepEqual(s.rolePermissions, { Admin: ['whitney-board'] });
   assert.equal(useAuthStore.getState().isFirstRun, false);
 });
@@ -108,6 +115,7 @@ test('restore from legacy untagged export migrates old key names', async () => {
   assert.equal(s.accounts[0].code, '4101');
   assert.equal(s.movements[0].quantity, 3);
   assert.equal(s.transactions[0].reference, 'OLD-JV');
+  assert.deepEqual(s.nightAuditRuns, []); // stale runs cleared when restoring an older backup
 });
 
 test('restore signs out the current session when the account is absent from the backup', async () => {

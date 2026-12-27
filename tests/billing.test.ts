@@ -95,6 +95,15 @@ test('rebillFolio tolerates a missing folio', () => {
   assert.equal(result.nights, 0);
 });
 
+test('rebillFolio caps closed folios at departure instead of accruing extra nights', () => {
+  const closed = makeFolio({ status: 'CHECKED_OUT', balance: 0 });
+  const result = rebillFolio(closed, charges, payments, '2026-12-25');
+  assert.equal(result.nights, 2);
+  assert.equal(result.roomCharge, 60000);
+  assert.equal(result.totalCharges, 65000);
+  assert.equal(result.balance, 40000);
+});
+
 test('calcFolioBalance matches the rebill balance', () => {
   const folio = makeFolio({ discount_pct: 10 });
   assert.equal(

@@ -65,7 +65,7 @@ export const SettleBillModal: React.FC<SettleBillModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4"
+      className="overlay-scroll desktop-scrollbar fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4"
       onClick={e => {
         e.stopPropagation();
         if (e.target === e.currentTarget) {

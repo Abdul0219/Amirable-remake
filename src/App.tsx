@@ -1,16 +1,21 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, XCircle, X } from 'lucide-react';
 import { useDataStore } from './store/dataStore';
 import { useAuthStore } from './store/authStore';
 import { useUIStore } from './store/uiStore';
+import { useSyncStore } from './store/syncStore';
 import {
   Room, RoomCategory, Guest, Folio, FolioCharge, Payment,
   MenuItem, Reservation, User, Company, SystemSettings, PayrollRecord
 } from './types';
-import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, todayStr, formatCurrency, rebillFolio } from './lib/storage';
+import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, runSilently, seedSaveQueue, todayStr, formatCurrency, rebillFolio } from './lib/storage';
+import { isServerMode, getServerToken, clearServerToken, ServerAuthError } from './lib/transport';
 import { addBillToCalendar } from './lib/calendar';
 import { migrateLegacyPasswords } from './lib/crypto';
-import { IDLE_TIMEOUT_MS } from './lib/auth';
+import { IDLE_TIMEOUT_MS, hasPermission } from './lib/auth';
+import { nextId } from './lib/ids';
+import { folioOutstanding, getCompanyCredit, planReceiptAllocation } from './lib/cityLedger';
+import { runNightAudit as computeNightAudit, reverseNightAudit, latestPostedRun } from './lib/nightAudit';
 import { isRestoreInProgress, getRestoreGeneration } from './lib/backupIO';
 import { diffAudit } from './lib/audit';
 import { dispatchAudit } from './lib/auditIO';
@@ -64,6 +69,7 @@ const persistKeys: [string, () => any][] = [
   ['payrollRecords', () => useDataStore.getState().payrollRecords],
   ['users', () => useDataStore.getState().users],
   ['journalEntries', () => useDataStore.getState().transactions],
+  ['nightAuditRuns', () => useDataStore.getState().nightAuditRuns],
 ];
 
 function persistAll() {
@@ -95,6 +101,7 @@ export default function App() {
   const payments = useDataStore(s => s.payments);
   const categories = useDataStore(s => s.categories);
   const settings = useDataStore(s => s.settings);
+  const rolePermissions = useDataStore(s => s.rolePermissions);
   const users = useDataStore(s => s.users);
   const companies = useDataStore(s => s.companies);
   const accounts = useDataStore(s => s.accounts);
@@ -117,6 +124,15 @@ export default function App() {
   const setIsFirstRun = useAuthStore(s => s.setIsFirstRun);
 
   const ds = useDataStore.getState;
+
+  // Central action-level authorization gate. Navigation visibility is only the
+  // first layer; every state-changing handler must also pass this check.
+  const requirePermission = (permission: string): boolean => {
+    const auth = useAuthStore.getState();
+    if (hasPermission(auth.currentUser, useDataStore.getState().rolePermissions, permission)) return true;
+    showToast('You do not have permission to perform this action.', 'error');
+    return false;
+  };
 
   // Persistence + audit: store -> localStorage + Tauri, and diff financial/user changes
   useEffect(() => {
@@ -178,7 +194,7 @@ export default function App() {
   // Browser mode: one-time migration of legacy plaintext passwords to salted hashes.
   // In Tauri mode, migration runs on the authoritative SQLite data during hydration below.
   useEffect(() => {
-    if (isTauri()) return;
+    if (isTauri() || isServerMode()) return;
     let cancelled = false;
     migrateLegacyPasswords(useDataStore.getState().users).then(({ users: migrated, changed }) => {
       if (changed && !cancelled) useDataStore.getState().setUsers(migrated as User[]);
@@ -190,10 +206,16 @@ export default function App() {
   // pushing any hydrated section into the store so no intermediate persistAll()
   // can transiently write stale/default users over the freshly loaded database.
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() && !isServerMode()) return;
     let cancelled = false;
     loadAllFromBackend().then(async (data) => {
-      if (!data || cancelled) return;
+      if (!data || cancelled) {
+        if (isServerMode() && !getServerToken()) {
+          useSyncStore.getState().setHydrated(true);
+          useSyncStore.getState().setBackendMode('server');
+        }
+        return;
+      }
       let migratedUsers: User[] | undefined;
       if (data.users) {
         try {
@@ -203,25 +225,35 @@ export default function App() {
         }
       }
       if (cancelled) return;
-      const dataStore = useDataStore.getState();
-      if (data.rooms) dataStore.setRooms(data.rooms as Room[]);
-      if (data.guests) dataStore.setGuests(data.guests as Guest[]);
-      if (data.folios) dataStore.setFolios(data.folios as Folio[]);
-      if (data.folioCharges) dataStore.setCharges(data.folioCharges as FolioCharge[]);
-      if (data.paymentsLog) dataStore.setPayments(data.paymentsLog as Payment[]);
-      if (data.companies) dataStore.setCompanies(data.companies as Company[]);
-      if (data.chartAccounts) dataStore.setAccounts(data.chartAccounts as any[]);
-      if (data.reservations) dataStore.setReservations(data.reservations as Reservation[]);
-      if (data.menuItems) dataStore.setMenuItems(data.menuItems as MenuItem[]);
-      if (data.stockItems) dataStore.setStockItems(data.stockItems as any[]);
-      if (data.stockMovements) dataStore.setMovements(data.stockMovements as any[]);
-      if (data.employees) dataStore.setEmployees(data.employees as any[]);
-      if (migratedUsers) dataStore.setUsers(migratedUsers);
-      if (data.settings) dataStore.setSettings(data.settings as SystemSettings);
-      if (data.journalEntries) dataStore.setTransactions(data.journalEntries as any[]);
-      const authStore = useAuthStore.getState();
-      if (data.firstRunCompleted !== undefined) authStore.setIsFirstRun(!data.firstRunCompleted);
+      runSilently(() => {
+        const dataStore = useDataStore.getState();
+        if (Array.isArray(data.categories)) dataStore.setCategories(data.categories as any[]);
+        if (data.rooms) dataStore.setRooms(data.rooms as Room[]);
+        if (data.guests) dataStore.setGuests(data.guests as Guest[]);
+        if (data.folios) dataStore.setFolios(data.folios as Folio[]);
+        if (data.folioCharges) dataStore.setCharges(data.folioCharges as FolioCharge[]);
+        if (data.paymentsLog) dataStore.setPayments(data.paymentsLog as Payment[]);
+        if (data.companies) dataStore.setCompanies(data.companies as Company[]);
+        if (data.chartAccounts) dataStore.setAccounts(data.chartAccounts as any[]);
+        if (data.reservations) dataStore.setReservations(data.reservations as Reservation[]);
+        if (data.menuItems) dataStore.setMenuItems(data.menuItems as MenuItem[]);
+        if (data.stockItems) dataStore.setStockItems(data.stockItems as any[]);
+        if (data.stockMovements) dataStore.setMovements(data.stockMovements as any[]);
+        if (data.employees) dataStore.setEmployees(data.employees as any[]);
+        if (data.payrollRecords) dataStore.setPayrollRecords(data.payrollRecords as any[]);
+        if (migratedUsers) dataStore.setUsers(migratedUsers);
+        if (data.settings) dataStore.setSettings(data.settings as SystemSettings);
+        if (data.journalEntries) dataStore.setTransactions(data.journalEntries as any[]);
+        if (data.nightAuditRuns) dataStore.setNightAuditRuns(data.nightAuditRuns as any[]);
+        if (data.rolePermissions) dataStore.setRolePermissions(data.rolePermissions as any);
+        const authStore = useAuthStore.getState();
+        if (data.firstRunCompleted !== undefined) authStore.setIsFirstRun(!data.firstRunCompleted);
+      });
+      if (isServerMode()) seedSaveQueue(data);
       // isAuthenticated / currentUser are deliberately ignored — session is always memory-only.
+    }).catch(e => {
+      if (e instanceof ServerAuthError) clearServerToken();
+      console.error('Hydration failed', e);
     });
     return () => { cancelled = true; };
   }, []);
@@ -269,7 +301,7 @@ export default function App() {
       d.setPayments([]);
     }
 
-    showToast('System initial setup complete! Please log in.', 'success');
+    showToast('System setup complete. Welcome to Amirable HM.', 'success');
   };
 
   const handleRoomClick = (room: Room) => {
@@ -288,6 +320,7 @@ export default function App() {
   };
 
   const handleCheckInSubmit = (payload: any) => {
+    if (!requirePermission('whitney-board')) return;
     if (!selectedRoom) return;
     const d = useDataStore.getState();
     let guestId = payload.existingGuestId;
@@ -296,7 +329,7 @@ export default function App() {
       d.updateGuest(guestId, payload.guestData);
     } else {
       const newGuest: Guest = {
-        id: Date.now(),
+        id: nextId(),
         guest_id: String(Math.floor(1000 + Math.random() * 9000)),
         ...payload.guestData,
         created_at: new Date().toISOString()
@@ -309,8 +342,10 @@ export default function App() {
     const isCompFolio = !!payload.folioData.isComp;
     const discAmount = isCompFolio ? baseCharge : (payload.folioData.discountAmount || 0);
     const discPct = isCompFolio ? 100 : (baseCharge > 0 ? Math.round(discAmount / baseCharge * 100) : 0);
+    const companyId = payload.folioData.companyId ?? null;
+    const company = companyId ? d.companies.find(c => c.id === companyId) : null;
     const newFolio: Folio = {
-      id: Date.now(),
+      id: nextId(),
       folio_number: String(Math.floor(5000 + Math.random() * 5000)),
       guest_id: guestId,
       room_id: selectedRoom.id,
@@ -320,32 +355,47 @@ export default function App() {
       rate_per_night: selectedRoom.rate,
       discount_pct: discPct,
       discount_amount: discAmount,
-      bill_to: payload.folioData.billTo,
+      bill_to: company?.name || payload.folioData.billTo,
+      company_id: companyId,
       notification: payload.folioData.notification,
       bill_comment: payload.folioData.billComment,
-      balance: payload.folioData.payableVal + (payload.folioData.cityLedgerBalance || 0),
+      balance: Number(payload.folioData.payableVal),
       status: 'ACTIVE',
       created_at: new Date().toISOString()
     };
 
-    if (payload.folioData.cityLedgerBalance > 0) {
-      d.addCharge({
-        id: Date.now() + 1,
-        folio_id: newFolio.id,
-        description: 'Transferred City Ledger Debt',
-        amount: payload.folioData.cityLedgerBalance,
-        charge_type: 'OTHER',
-        posted_at: todayStr()
-      });
+    d.addFolio(newFolio);
+
+    // Apply any unallocated company receipt credit to the new company folio.
+    if (companyId && newFolio.balance > 0) {
+      const credit = getCompanyCredit(companyId, d.payments);
+      const applied = Math.min(credit, newFolio.balance);
+      if (applied > 0) {
+        const date = todayStr();
+        d.addPayment({
+          id: nextId(),
+          folio_id: newFolio.id,
+          company_id: companyId,
+          amount: applied,
+          payment_method: 'Account Credit',
+          payment_type: 'ADD PAYMENT',
+          details: `Company on-account credit applied: ${company?.name || ''}`,
+          doc_date: date,
+          posted_at: date
+        });
+        const fresh = useDataStore.getState();
+        const rebill = rebillFolio(newFolio, fresh.charges, fresh.payments, date);
+        fresh.updateFolio(newFolio.id, { balance: Math.max(0, rebill.balance) });
+      }
     }
 
-    d.addFolio(newFolio);
     d.updateRoom(selectedRoom.id, { status: 'OCCUPIED' });
     closeModal();
     showToast(`Check-in completed for ${payload.guestData.firstname} ${payload.guestData.surname}`, 'success');
   };
 
   const handleSettleCheckout = (payload: any) => {
+    if (!requirePermission('checkout-page')) return;
     const { roomId, folioId, collectingAmt, paymentMethod, currency, confirmedBy, notes, newRoomId } = payload;
     const d = useDataStore.getState();
     const folio = d.folios.find(f => f.id === folioId);
@@ -353,7 +403,7 @@ export default function App() {
 
     if (collectingAmt > 0) {
       d.addPayment({
-        id: Date.now(),
+        id: nextId(),
         folio_id: folio.id,
         amount: collectingAmt,
         payment_method: paymentMethod,
@@ -366,19 +416,23 @@ export default function App() {
       });
     }
 
+    // Re-read state after writes so rebillFolio sees the new payment.
+    // rebillFolio is the single source of truth for balance; subtracting
+    // collectingAmt here again would double-count the payment.
+    const fresh = useDataStore.getState();
     const rebill = rebillFolio(
       folio,
-      d.charges.filter(c => c.folio_id === folio.id),
-      d.payments.filter(c => c.folio_id === folio.id),
+      fresh.charges.filter(c => c.folio_id === folio.id),
+      fresh.payments.filter(c => c.folio_id === folio.id),
       todayStr()
     );
-    d.updateFolio(folioId, { status: 'CHECKED_OUT', balance: Math.max(0, rebill.balance - collectingAmt) });
+    fresh.updateFolio(folioId, { status: 'CHECKED_OUT', balance: Math.max(0, rebill.balance) });
 
     if (newRoomId) {
-      d.updateRoom(roomId, { status: 'VACANT_DIRTY' });
-      d.updateRoom(newRoomId, { status: 'OCCUPIED' });
+      fresh.updateRoom(roomId, { status: 'VACANT_DIRTY' });
+      fresh.updateRoom(newRoomId, { status: 'OCCUPIED' });
     } else {
-      d.updateRoom(roomId, { status: 'VACANT_DIRTY' });
+      fresh.updateRoom(roomId, { status: 'VACANT_DIRTY' });
     }
 
     setCurrentPage('whitney-board');
@@ -386,6 +440,7 @@ export default function App() {
   };
 
   const handleSettleWithoutCheckout = (payload: any) => {
+    if (!requirePermission('checkout-page')) return;
     const { roomId, folioId, collectingAmt, paymentMethod, currency, confirmedBy, notes } = payload;
     const d = useDataStore.getState();
     const folio = d.folios.find(f => f.id === folioId);
@@ -397,7 +452,7 @@ export default function App() {
     }
 
     d.addPayment({
-      id: Date.now(),
+      id: nextId(),
       folio_id: folio.id,
       amount: collectingAmt,
       payment_method: paymentMethod || 'Cash',
@@ -409,15 +464,16 @@ export default function App() {
       posted_at: todayStr()
     });
 
+    const fresh = useDataStore.getState();
     const rebill = rebillFolio(
       folio,
-      d.charges.filter(c => c.folio_id === folio.id),
-      d.payments.filter(c => c.folio_id === folio.id),
+      fresh.charges.filter(c => c.folio_id === folio.id),
+      fresh.payments.filter(c => c.folio_id === folio.id),
       todayStr()
     );
-    d.updateFolio(folioId, { balance: Math.max(0, rebill.balance - collectingAmt) });
+    fresh.updateFolio(folioId, { balance: Math.max(0, rebill.balance) });
 
-    const targetRoom = d.rooms.find(r => r.id === roomId);
+    const targetRoom = fresh.rooms.find(r => r.id === roomId);
     showToast(
       `Bill settlement of ${formatCurrency(collectingAmt)} recorded for Room ${targetRoom?.room_number || ''}. Guest remains checked-in.`,
       'success'
@@ -425,68 +481,80 @@ export default function App() {
   };
 
   const handleRunNightAudit = async (auditDate: string) => {
+    if (!requirePermission('night-audit')) return;
+    const d = useDataStore.getState();
+    if (d.nightAuditRuns.some(r => r.status === 'POSTED' && r.auditDate === auditDate)) {
+      showToast(`Night Audit for ${auditDate} has already been posted.`, 'warning');
+      return;
+    }
     const confirmed = await requestConfirm(
       `Run Night Audit for ${auditDate}?`,
-      'Daily room charges will be posted to all occupied folios. This action can be reviewed from the General Ledger.',
+      'Day-end room revenue will be recorded in an immutable audit run and active folio balances will be reconciled. This action can be reviewed from the General Ledger.',
       { confirmLabel: 'Run audit', tone: 'danger' }
     );
     if (!confirmed) return;
-    const d = useDataStore.getState();
-    let count = 0;
-    let totalPosted = 0;
-    let skipped = 0;
-    const newCharges: FolioCharge[] = [];
 
-    d.rooms.forEach(r => {
-      if (r.status === 'OCCUPIED') {
-        const folio = d.folios.find(f => f.room_id === r.id && f.status === 'ACTIVE');
-        if (folio) {
-          const alreadyPosted = d.charges.some(
-            c => c.folio_id === folio.id && c.description === `Room charge - ${auditDate}`
-          );
-          if (alreadyPosted) {
-            skipped++;
-            return;
-          }
-          count++;
-          totalPosted += r.rate;
-          newCharges.push({
-            id: Date.now() + Math.random(),
-            folio_id: folio.id,
-            description: `Room charge - ${auditDate}`,
-            amount: r.rate,
-            charge_type: 'ROOM',
-            posted_at: auditDate
-          });
-        }
-      }
+    const actor = useAuthStore.getState().currentUser?.username || 'system';
+    const result = computeNightAudit({
+      auditDate,
+      actor,
+      rooms: d.rooms,
+      folios: d.folios,
+      charges: d.charges,
+      payments: d.payments,
+      runs: d.nightAuditRuns
     });
 
-    newCharges.forEach(c => d.addCharge(c));
-    newCharges.forEach(c => {
-      const folio = d.folios.find(f => f.id === c.folio_id);
-      if (folio) {
-        d.updateFolio(folio.id, { balance: (folio.balance || 0) + c.amount });
-      }
-    });
-
-    if (count === 0 && skipped === 0) {
-      showToast('Night Audit: No occupied rooms with active folios found.', 'info');
+    const REASONS: Record<string, string> = {
+      INVALID_DATE: 'Select a valid audit date.',
+      DUPLICATE_DATE: `Night Audit for ${auditDate} has already been posted.`,
+      NO_OCCUPIED_ROOMS: 'Night Audit: No occupied rooms with active folios found.'
+    };
+    if (!result.ok || !result.run) {
+      showToast(REASONS[result.reason || ''] || 'Night Audit could not be completed.', result.reason === 'NO_OCCUPIED_ROOMS' ? 'info' : 'error');
       return;
     }
+
+    result.updatedFolios.forEach(f => d.updateFolio(f.id, { balance: f.balance }));
+    useDataStore.getState().setNightAuditRuns([...useDataStore.getState().nightAuditRuns, result.run]);
+
     showToast(
-      `Night Audit Complete: Posted ${formatCurrency(totalPosted)} across ${count} rooms${skipped > 0 ? ` (${skipped} already posted for this date)` : ''}.`,
+      `Night Audit Complete: Posted ${formatCurrency(result.totalPosted)} across ${result.roomsCharged} rooms.`,
       'success'
     );
 
     addBillToCalendar({
-      title: `Night Audit — ${auditDate} (${formatCurrency(totalPosted)})`,
-      description: `Night Audit for ${auditDate}\nTotal posted: ${formatCurrency(totalPosted)}\nRooms charged: ${count}${skipped > 0 ? `\nSkipped (already posted): ${skipped}` : ''}`,
+      title: `Night Audit — ${auditDate} (${formatCurrency(result.totalPosted)})`,
+      description: `Night Audit for ${auditDate}\nTotal posted: ${formatCurrency(result.totalPosted)}\nRooms charged: ${result.roomsCharged}`,
       date: auditDate
     });
   };
 
-  if (isFirstRun) {
+  const handleReverseNightAudit = async () => {
+    if (!requirePermission('night-audit')) return;
+    const latest = latestPostedRun(useDataStore.getState().nightAuditRuns);
+    if (!latest) return;
+    const confirmed = await requestConfirm(
+      `Reverse Night Audit for ${latest.auditDate}?`,
+      'The run record stays in the audit trail marked REVERSED and active folio balances are reconciled again.',
+      { confirmLabel: 'Reverse audit', tone: 'danger' }
+    );
+    if (!confirmed) return;
+    const d = useDataStore.getState();
+    const actor = useAuthStore.getState().currentUser?.username || 'system';
+    const result = reverseNightAudit(latest.id, d.nightAuditRuns, d.folios, d.charges, d.payments, actor);
+    if (!result.ok || !result.run) {
+      showToast('This Night Audit run cannot be reversed.', 'error');
+      return;
+    }
+    result.updatedFolios.forEach(f => d.updateFolio(f.id, { balance: f.balance }));
+    useDataStore.getState().setNightAuditRuns(
+      useDataStore.getState().nightAuditRuns.map(r => (r.id === result.run!.id ? result.run! : r))
+    );
+    showToast(`Night Audit for ${latest.auditDate} reversed.`, 'info');
+  };
+
+  if (isFirstRun && !isServerMode()) {
     return <FirstTimeSetupWizard onCompleteSetup={handleCompleteFirstTimeSetup} />;
   }
 
@@ -494,39 +562,70 @@ export default function App() {
     return <LoginModal />;
   }
 
+  // Defense-in-depth: even if currentPage was set before a role change or via
+  // a stale state, never render a screen the active user is not allowed to use.
+  const pageAllowed =
+    !currentUser ||
+    currentPage === 'about-app' ||
+    currentPage === 'change-password' ||
+    hasPermission(currentUser, rolePermissions, currentPage);
+
   return (
     <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading…</div>}>
     <div className="h-dvh min-h-screen bg-[color:var(--app-bg)] text-slate-800 flex flex-col font-sans">
-      {toastMsg && (
+      {toastMsg && (() => {
+        const TOAST_STYLES = {
+          success: { box: 'border-emerald-200 bg-white text-emerald-950', icon: 'text-emerald-600', bar: 'bg-emerald-500', Icon: CheckCircle2 },
+          error: { box: 'border-rose-200 bg-white text-rose-950', icon: 'text-rose-600', bar: 'bg-rose-500', Icon: XCircle },
+          warning: { box: 'border-amber-200 bg-white text-amber-950', icon: 'text-amber-600', bar: 'bg-amber-500', Icon: AlertTriangle },
+          info: { box: 'border-blue-200 bg-white text-blue-950', icon: 'text-blue-600', bar: 'bg-blue-500', Icon: Info }
+        }[toastMsg.type];
+        const ToastIcon = TOAST_STYLES.Icon;
+        return (
           <div
             role="status"
             aria-live={toastMsg.type === 'error' || toastMsg.type === 'warning' ? 'assertive' : 'polite'}
             aria-atomic="true"
-            className={`fixed right-4 bottom-4 z-[2000] flex max-w-[min(420px,calc(100vw-2rem))] items-start gap-3 rounded-md border px-4 py-3 text-sm font-semibold text-white shadow-xl ${
-              toastMsg.type === 'success'
-                ? 'border-emerald-500/40 bg-emerald-800'
-                : toastMsg.type === 'error'
-                  ? 'border-rose-500/40 bg-rose-800'
-                  : toastMsg.type === 'warning'
-                    ? 'border-amber-500/40 bg-amber-800'
-                    : 'border-blue-500/40 bg-blue-800'
-            }`}
+            className={`fixed right-4 bottom-4 z-[2000] flex max-w-[min(420px,calc(100vw-2rem))] items-start gap-3 overflow-hidden rounded-[var(--radius-lg)] border px-4 py-3 text-xs font-semibold shadow-[var(--shadow-popover)] ${TOAST_STYLES.box}`}
           >
+            <ToastIcon className={`w-4 h-4 shrink-0 mt-0.5 ${TOAST_STYLES.icon}`} aria-hidden="true" />
             <span className="min-w-0 flex-1 leading-5">{toastMsg.msg}</span>
             <button
               type="button"
               onClick={clearToast}
-              className="shrink-0 rounded p-0.5 text-white/80 hover:bg-white/10 hover:text-white"
+              className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               aria-label="Dismiss notification"
             >
-              <span aria-hidden="true">×</span>
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
+            {toastMsg.type !== 'error' && (
+              <span aria-hidden="true" className={`absolute left-0 bottom-0 h-[2px] w-full origin-left ${TOAST_STYLES.bar} animate-[toast-shrink_4.5s_linear_forwards]`} />
+            )}
           </div>
-      )}
+        );
+      })()}
 
       <Header />
 
       <main className="desktop-scrollbar flex-1 overflow-auto pb-12">
+        {!pageAllowed ? (
+          <div className="p-6 max-w-2xl mx-auto">
+            <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm p-8 text-center space-y-4">
+              <AlertTriangle className="w-10 h-10 mx-auto text-amber-500" />
+              <h2 className="font-serif font-bold text-xl text-[color:var(--brand)]">Access Denied</h2>
+              <p className="text-xs text-gray-600">
+                Your role ({currentUser?.role}) does not have permission to view this page.
+              </p>
+              <button
+                onClick={() => setCurrentPage('whitney-board')}
+                className="px-6 py-2 bg-[color:var(--brand)] hover:bg-[color:var(--brand-dark)] text-white text-xs font-bold rounded shadow"
+              >
+                Return to Whitney Board
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {currentPage === 'whitney-board' && (
           <WhitneyBoard onRoomClick={handleRoomClick} onAddRoomClick={() => setCurrentPage('room-data')} />
         )}
@@ -536,8 +635,9 @@ export default function App() {
             selectedRoomId={selectedRoom?.id}
             onRoomSelect={(id) => setSelectedRoom(rooms.find(r => r.id === id) || null)}
             onAddCharge={(chg) => {
+            if (!requirePermission('checkout-page')) return;
             const d = useDataStore.getState();
-            d.addCharge({ id: Date.now(), ...chg });
+            d.addCharge({ id: nextId(), ...chg });
             const targetFolio = d.folios.find(f => f.id === chg.folio_id);
             if (targetFolio) {
               d.updateFolio(targetFolio.id, { balance: (targetFolio.balance || 0) + Number(chg.amount || 0) });
@@ -553,6 +653,7 @@ export default function App() {
             });
           }}
             onRemoveCharge={(cid) => {
+              if (!requirePermission('checkout-page')) return;
               useDataStore.getState().removeCharge(cid);
               showToast('Charge removed.', 'info');
             }}
@@ -582,27 +683,163 @@ export default function App() {
         {(currentPage === 'company-payments' || currentPage === 'city-ledger') && (
           <CompanyPayments
             viewMode={currentPage as 'company-payments' | 'city-ledger'}
-            onAddCompanyPayment={(p) => {
+            isAdmin={currentUser?.role === 'Admin'}
+            onAssignFolioCompany={(folioId, companyId) => {
+              if (!requirePermission('company-payments')) return;
               const d = useDataStore.getState();
-              if (!p.companyId && p.name) {
-                d.addCompany({ id: Date.now(), name: p.name, contact: p.contact, phone: p.phone });
+              const company = companyId ? d.companies.find(c => c.id === companyId) : null;
+              d.updateFolio(folioId, {
+                company_id: company?.id ?? null,
+                bill_to: company?.name || 'Self'
+              });
+              showToast(company ? `Folio assigned to ${company.name}.` : 'Folio company assignment cleared.', 'success');
+            }}
+            onAddCompanyPayment={(p) => {
+              if (!requirePermission('company-payments')) return;
+              const d = useDataStore.getState();
+              const date = todayStr();
+              let companyId = p.companyId ?? null;
+              let companyName = p.name || '';
+
+              if (!companyId && p.createCompany !== false && companyName.trim()) {
+                const existing = d.companies.find(c =>
+                  c.name.toLowerCase() === companyName.trim().toLowerCase());
+                if (existing) {
+                  companyId = existing.id;
+                  companyName = existing.name;
+                } else {
+                  const created: Company = {
+                    id: nextId(),
+                    name: companyName.trim(),
+                    contact: p.contact || '',
+                    phone: p.phone || ''
+                  };
+                  d.addCompany(created);
+                  companyId = created.id;
+                }
+              } else if (companyId) {
+                companyName = d.companies.find(c => c.id === companyId)?.name || companyName;
               }
-              if (p.folioId) {
+
+              const ref = p.reference || `CORP-${date}-${nextId()}`;
+              const postPayment = (folioId: number | null, amount: number, note: string) => {
                 d.addPayment({
-                  id: Date.now(),
-                  folio_id: p.folioId,
-                  amount: p.amount,
+                  id: nextId(),
+                  folio_id: folioId,
+                  company_id: companyId,
+                  amount,
                   payment_method: p.method,
                   payment_type: 'ADD PAYMENT',
-                  details: `Corporate Payment: ${p.name} Ref #${p.reference}`,
-                  doc_date: todayStr()
+                  details: `Corporate Payment: ${companyName || 'City Ledger'} Ref #${ref}${note}`,
+                  doc_date: date,
+                  posted_at: date
                 });
-                const clFolio = d.folios.find(f => f.id === p.folioId);
-                if (clFolio) {
-                  d.updateFolio(p.folioId, { balance: Math.max(0, clFolio.balance - p.amount) });
+              };
+
+              const touched = new Set<number>();
+              let credited = 0;
+              if (p.folioId) {
+                postPayment(p.folioId, p.amount, '');
+                touched.add(p.folioId);
+                credited = p.amount;
+              } else if (companyId && p.autoAllocate !== false) {
+                const state = useDataStore.getState();
+                const plan = planReceiptAllocation({
+                  companyId,
+                  amount: p.amount,
+                  folios: state.folios,
+                  charges: state.charges,
+                  payments: state.payments,
+                  throughDate: date
+                });
+                if (plan.allocations.length === 0) {
+                  showToast('No outstanding folios for this company. Receipt held as on-account credit.', 'success');
+                }
+                for (const a of plan.allocations) {
+                  const folio = state.folios.find(f => f.id === a.folioId);
+                  postPayment(a.folioId, a.amount, ` (allocated to Folio #${folio?.folio_number || a.folioNumber})`);
+                  touched.add(a.folioId);
+                }
+                if (plan.unallocated > 0) {
+                  postPayment(null, plan.unallocated, ' (on-account credit)');
+                }
+                credited = p.amount;
+              }
+
+              // Single source of truth: refresh every touched folio via rebillFolio.
+              if (touched.size > 0) {
+                const fresh = useDataStore.getState();
+                for (const id of touched) {
+                  const folio = fresh.folios.find(f => f.id === id);
+                  if (!folio) continue;
+                  const rebill = rebillFolio(
+                    folio,
+                    fresh.charges.filter(c => c.folio_id === folio.id),
+                    fresh.payments.filter(c => c.folio_id === folio.id),
+                    date
+                  );
+                  fresh.updateFolio(id, { balance: Math.max(0, rebill.balance) });
                 }
               }
-              showToast(`Corporate payment of ${formatCurrency(p.amount)} recorded.`, 'success');
+
+              if (credited > 0) {
+                showToast(`Corporate payment of ${formatCurrency(credited)} recorded.`, 'success');
+              }
+            }}
+            onBulkClearCityLedger={(req) => {
+              if (!requirePermission('company-payments')) return;
+              const isWriteOff = req.mode === 'WRITE_OFF';
+              if (isWriteOff && currentUser?.role !== 'Admin') {
+                showToast('Only Administrators can write off City Ledger debts.', 'error');
+                return;
+              }
+              const d = useDataStore.getState();
+              const date = todayStr();
+              const ref = req.reference || `${isWriteOff ? 'WO' : 'BC'}-${date}-${nextId()}`;
+              const touched: number[] = [];
+              let clearedTotal = 0;
+
+              for (const item of req.items) {
+                const folio = d.folios.find(f => f.id === item.folioId);
+                if (!folio) continue;
+                const outstanding = folioOutstanding(folio, d.charges, d.payments, date);
+                if (outstanding <= 0) continue;
+                const companyName = folio.company_id
+                  ? d.companies.find(c => c.id === folio.company_id)?.name || 'Company'
+                  : 'Guest';
+                d.addPayment({
+                  id: nextId(),
+                  folio_id: folio.id,
+                  company_id: folio.company_id ?? null,
+                  amount: outstanding,
+                  payment_method: isWriteOff ? 'Write Off' : req.method,
+                  payment_type: isWriteOff ? 'WRITE_OFF' : 'ADD PAYMENT',
+                  details: `${isWriteOff ? 'City Ledger write-off' : 'Bulk City Ledger clearance'} (${companyName})${req.notes ? ` — ${req.notes}` : ''} Ref #${ref}`,
+                  doc_date: date,
+                  posted_at: date
+                });
+                touched.push(folio.id);
+                clearedTotal += outstanding;
+              }
+
+              if (touched.length === 0) {
+                showToast('No outstanding folios remain selected.', 'error');
+                return;
+              }
+
+              const fresh = useDataStore.getState();
+              for (const id of touched) {
+                const folio = fresh.folios.find(f => f.id === id);
+                if (!folio) continue;
+                const rebill = rebillFolio(
+                  folio,
+                  fresh.charges.filter(c => c.folio_id === folio.id),
+                  fresh.payments.filter(c => c.folio_id === folio.id),
+                  date
+                );
+                fresh.updateFolio(id, { balance: Math.max(0, rebill.balance) });
+              }
+              showToast(`${isWriteOff ? 'Wrote off' : 'Cleared'} ${touched.length} folio(s) totaling ${formatCurrency(clearedTotal)}.`, 'success');
             }}
           />
         )}
@@ -611,6 +848,7 @@ export default function App() {
           <RoomTransferPage
             initialSrcRoomId={selectedRoom?.id}
             onPerformTransfer={(srcId, dstId, reason, notes) => {
+              if (!requirePermission('room-transfer-page')) return;
               const d = useDataStore.getState();
               const folio = d.folios.find(f => f.room_id === srcId && f.status === 'ACTIVE');
               const dstRoom = d.rooms.find(r => r.id === dstId);
@@ -634,9 +872,10 @@ export default function App() {
         {currentPage === 'new-reservation' || currentPage === 'reservation-list' ? (
           <Reservations
             onAddReservation={(rsv) => {
+              if (!requirePermission('new-reservation')) return;
               const d = useDataStore.getState();
               d.addReservation({
-                id: Date.now(),
+                id: nextId(),
                 name: rsv.name || '',
                 phone: rsv.phone,
                 email: rsv.email,
@@ -650,6 +889,7 @@ export default function App() {
               setCurrentPage('reservation-list');
             }}
             onConvertToCheckIn={(rsvId) => {
+              if (!requirePermission('new-reservation')) return;
               const r = reservations.find(rez => rez.id === rsvId);
               if (r) {
                 const matchingRoom = rooms.find(rm => rm.status === 'VACANT_CLEAN' && rm.category_id === r.category_id);
@@ -667,7 +907,10 @@ export default function App() {
         ) : null}
 
         {currentPage === 'night-audit' && (
-          <NightAudit onRunNightAudit={handleRunNightAudit} />
+          <NightAudit
+            onRunNightAudit={handleRunNightAudit}
+            onReverseNightAudit={handleReverseNightAudit}
+          />
         )}
 
         {currentPage === 'chart-accounts' || currentPage === 'journal-entries' ? (
@@ -677,15 +920,19 @@ export default function App() {
         {currentPage === 'pos' || currentPage === 'menu-items' ? (
           <POS
             onAddMenuItem={(m) => {
-              useDataStore.getState().addMenuItem({ id: Date.now(), ...m } as MenuItem);
+              if (!requirePermission('menu-items')) return;
+              useDataStore.getState().addMenuItem({ id: nextId(), ...m } as MenuItem);
               showToast(`Menu item ${m.name} created.`, 'success');
             }}
-            onRemoveMenuItem={(mid) => useDataStore.getState().removeMenuItem(mid)}
+            onRemoveMenuItem={(mid) => {
+              if (requirePermission('menu-items')) useDataStore.getState().removeMenuItem(mid);
+            }}
             onChargePOSOrder={(payload) => {
+              if (!requirePermission('pos')) return;
               if (payload.folioId) {
                 const desc = payload.cart.map((c: any) => `${c.name} x${c.qty}`).join(', ');
                 useDataStore.getState().addCharge({
-                  id: Date.now(),
+                  id: nextId(),
                   folio_id: payload.folioId,
                   description: `POS: ${desc}`,
                   amount: payload.total,
@@ -703,12 +950,14 @@ export default function App() {
         {currentPage === 'stock-items' || currentPage === 'stock-movement' ? (
           <Inventory
             onAddStockItem={(s) => {
-              useDataStore.getState().addStockItem({ id: Date.now(), ...s } as any);
+              if (!requirePermission('stock-items')) return;
+              useDataStore.getState().addStockItem({ id: nextId(), ...s } as any);
               showToast(`Stock item ${s.name} created.`, 'success');
             }}
             onRecordMovement={(m) => {
+              if (!requirePermission('stock-movement')) return;
               const d = useDataStore.getState();
-              d.addMovement({ id: Date.now(), ...m } as any);
+              d.addMovement({ id: nextId(), ...m } as any);
               if (m.item_id) {
                 const item = d.stockItems.find(i => i.id === m.item_id);
                 if (item) {
@@ -724,10 +973,12 @@ export default function App() {
         {currentPage === 'employees' || currentPage === 'process-payroll' ? (
           <Payroll
             onAddEmployee={(emp) => {
-              useDataStore.getState().addEmployee({ id: Date.now(), ...emp } as any);
+              if (!requirePermission('employees')) return;
+              useDataStore.getState().addEmployee({ id: nextId(), ...emp } as any);
               showToast(`Staff member ${emp.name} added.`, 'success');
             }}
             onProcessPayroll={async () => {
+              if (!requirePermission('process-payroll')) return;
               const d = useDataStore.getState();
               const activeEmployees = d.employees.filter(e => e.status === 'Active');
               if (activeEmployees.length === 0) {
@@ -753,7 +1004,7 @@ export default function App() {
                 const taxRate = (Number(emp.tax_rate) || 0) / 100;
                 const deductions = gross * taxRate;
                 return {
-                  id: Date.now() + Math.random(),
+                  id: nextId(),
                   employee_id: emp.id,
                   employee_name: emp.name,
                   period,
@@ -785,6 +1036,7 @@ export default function App() {
           <Utilities
             viewMode={currentPage as 'file-maintenance' | 'user-management' | 'role-settings' | 'system-settings' | 'export-data' | 'about-app'}
             onResetApp={async () => {
+              if (!requirePermission('system-settings')) return;
               localStorage.clear();
               if (isTauri()) {
                 try {
@@ -795,6 +1047,7 @@ export default function App() {
               window.location.reload();
             }}
             onResetFinances={() => {
+              if (!requirePermission('system-settings')) return;
               const d = useDataStore.getState();
               d.setFolios([]);
               d.setCharges([]);
@@ -867,6 +1120,8 @@ export default function App() {
             </div>
           );
         })()}
+        </>
+        )}
       </main>
 
       {activeModal === 'guest-profile' && selectedRoom && (
@@ -912,9 +1167,10 @@ export default function App() {
             currentBalance={folio.balance || 0}
             onClose={() => setActiveModal('guest-profile')}
             onSubmit={({ description, amount, chargeType }) => {
+              if (!requirePermission('whitney-board')) return;
               const d = useDataStore.getState();
               d.addCharge({
-                id: Date.now(),
+                id: nextId(),
                 folio_id: folio.id,
                 description,
                 amount,
@@ -945,6 +1201,7 @@ export default function App() {
             guest={guest}
             onClose={() => setActiveModal('guest-profile')}
             onSubmit={(updates) => {
+              if (!requirePermission('whitney-board')) return;
               useDataStore.getState().updateGuest(editGuestId, updates);
               showToast('Guest profile updated.', 'success');
               setActiveModal('guest-profile');
@@ -958,16 +1215,19 @@ export default function App() {
           room={selectedRoom}
           onClose={closeModal}
           onConfirmClean={(rid) => {
+            if (!requirePermission('whitney-board')) return;
             useDataStore.getState().updateRoom(rid, { status: 'VACANT_CLEAN' });
             showToast(`Room ${selectedRoom.room_number} confirmed Clean & Ready!`, 'success');
             closeModal();
           }}
           onDirectCheckIn={(rid) => {
+            if (!requirePermission('whitney-board')) return;
             useDataStore.getState().updateRoom(rid, { status: 'VACANT_CLEAN' });
             setIsNewCheckIn(true);
             setActiveModal('guest-profile');
           }}
           onSetUnavailable={(rid) => {
+            if (!requirePermission('whitney-board')) return;
             useDataStore.getState().updateRoom(rid, { status: 'UNAVAILABLE' });
             showToast(`Room ${selectedRoom.room_number} set to Unavailable.`, 'info');
             closeModal();
@@ -987,6 +1247,7 @@ export default function App() {
           room={selectedRoom}
           onClose={closeModal}
           onChangeStatus={(rid, newStatus) => {
+            if (!requirePermission('whitney-board')) return;
             useDataStore.getState().updateRoom(rid, { status: newStatus });
             const label = newStatus === 'VACANT_CLEAN' ? 'Vacant Clean' : 'Vacant Dirty';
             showToast(`Room ${selectedRoom.room_number} status updated to ${label}.`, 'success');

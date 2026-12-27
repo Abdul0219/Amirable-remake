@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Amirable HM</string>
+    <string name="title_activity_main">Amirable HM</string>
+    <string name="package_name">com.amirable.hotelmanagement</string>
+    <string name="custom_url_scheme">com.amirable.hotelmanagement</string>
+</resources>

@@ -98,7 +98,7 @@ export const POS: React.FC<POSProps> = ({
       <div className="border-b border-[color:var(--border-beige-light)] pb-3">
         <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
           <ShoppingBag className="w-6 h-6 text-[color:var(--gold)]" />
-          RESTAURANT & BAR POINT OF SALE
+          Restaurant & Bar Point of Sale
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">Order processing, room folio charging, and walk-in sales</p>
       </div>

@@ -3,6 +3,11 @@ build/
 dist/
 coverage/
 test-results/
+test-results-*/
+dist-*/
+dist_stale_*/
+server-dist/
+server-data/
 playwright-report/
 .DS_Store
 *.log

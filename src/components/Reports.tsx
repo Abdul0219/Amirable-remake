@@ -4,6 +4,7 @@ import {
   Bar,
   XAxis,
   YAxis,
+  CartesianGrid,
   Tooltip,
   ResponsiveContainer,
   PieChart as RePieChart,
@@ -11,8 +12,9 @@ import {
   Cell,
   Legend
 } from 'recharts';
-import { BarChart, Calendar, PieChart } from 'lucide-react';
+import { BarChart, Calendar, PieChart, Coins, BedDouble, UtensilsCrossed, Wallet, Receipt } from 'lucide-react';
 import { formatCurrency, todayStr } from '../lib/storage';
+import { Card, StatTile } from './ui';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
 
@@ -30,12 +32,20 @@ function cssVar(name: string, fallback: string): string {
 function readPalette() {
   return {
     chart: [1, 2, 3, 4, 5, 6].map(i => cssVar(`--chart-${i}`, '#1B3A5C')),
-    occupied: cssVar('--status-occupied-bg', '#15803D'),
-    clean: cssVar('--status-clean-bg', '#FACC15'),
-    dirty: cssVar('--status-dirty-bg', '#991B1B'),
-    unavailable: cssVar('--status-unavailable-bg', '#2563EB'),
+    occupied: cssVar('--status-occupied-dot', '#3B82F6'),
+    clean: cssVar('--status-clean-dot', '#10B981'),
+    dirty: cssVar('--status-dirty-dot', '#EF4444'),
+    unavailable: cssVar('--status-unavailable-dot', '#94A3B8'),
   };
 }
+
+const TOOLTIP_STYLE = {
+  borderRadius: '10px',
+  border: '1px solid var(--border-subtle)',
+  boxShadow: 'var(--shadow-popover)',
+  fontSize: '12px',
+  color: 'var(--text-primary)',
+};
 
 export const Reports: React.FC<ReportsProps> = ({ type }) => {
   const charges = useDataStore(s => s.charges);
@@ -82,7 +92,8 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
   let transferTotal = 0;
   let chequeTotal = 0;
 
-  payments.forEach(p => {
+  // Write-offs clear bad debt without collecting cash; exclude from collections.
+  payments.filter(p => p.payment_type !== 'WRITE_OFF').forEach(p => {
     const m = (p.payment_method || '').toLowerCase();
     if (m === 'cash') cashTotal += p.amount;
     else if (m === 'pos') posTotal += p.amount;
@@ -122,37 +133,29 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
         <div className="border-b border-[color:var(--border-beige-light)] pb-3">
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <BarChart className="w-6 h-6 text-[color:var(--gold)]" />
-            SALES & REVENUE REPORT
+            Sales & Revenue Report
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Comprehensive breakdown of department revenues</p>
         </div>
 
         {/* Summary Metric Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white p-5 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-            <div className="text-xs font-medium text-gray-500 uppercase">Gross Total Revenue</div>
-            <div className="font-serif text-2xl font-bold text-[color:var(--brand)] mt-1">{formatCurrency(totalSales)}</div>
-          </div>
-          <div className="bg-white p-5 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-            <div className="text-xs font-medium text-gray-500 uppercase">Room Accommodation</div>
-            <div className="font-serif text-2xl font-bold text-[color:var(--green)] mt-1">{formatCurrency(roomRev)}</div>
-          </div>
-          <div className="bg-white p-5 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-            <div className="text-xs font-medium text-gray-500 uppercase">Food & Restaurant</div>
-            <div className="font-serif text-2xl font-bold text-[color:var(--blue-accent)] mt-1">{formatCurrency(foodRev)}</div>
-          </div>
+          <StatTile label="Gross Total Revenue" value={formatCurrency(totalSales)} tone="info" icon={<Coins className="w-4 h-4" />} />
+          <StatTile label="Room Accommodation" value={formatCurrency(roomRev)} tone="success" icon={<BedDouble className="w-4 h-4" />} />
+          <StatTile label="Food & Restaurant" value={formatCurrency(foodRev)} tone="warning" icon={<UtensilsCrossed className="w-4 h-4" />} />
         </div>
 
         {/* Chart View */}
-        <div className="bg-white p-6 rounded-lg border border-[color:var(--border-beige)] shadow-sm space-y-4">
-          <h3 className="font-semibold text-xs text-[color:var(--brand)]">Revenue Distribution Chart</h3>
+        <Card className="space-y-4">
+          <h3 className="font-semibold text-xs text-[color:var(--text-primary)]">Revenue Distribution Chart</h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <ReBarChart data={salesData}>
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(value: any) => formatCurrency(Number(value))} />
-                <Bar dataKey="amount" radius={[4, 4, 0, 0]}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-tertiary)' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: 'var(--text-tertiary)' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--surface-hover)' }} formatter={(value: any) => formatCurrency(Number(value))} />
+                <Bar dataKey="amount" radius={[6, 6, 0, 0]} maxBarSize={44}>
                   {salesData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.fill} />
                   ))}
@@ -160,10 +163,10 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
               </ReBarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </Card>
 
         {/* Table View */}
-        <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm max-h-[65vh] overflow-auto">
+        <Card padded={false} className="max-h-[65vh] overflow-auto">
           <table className="w-full text-xs text-left">
             <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
               <tr>
@@ -172,19 +175,19 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
                 <th className="p-3 text-right">% Contribution</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-[color:var(--border-subtle)]">
               {salesData.map((row, idx) => (
-                <tr key={idx} className="hover:bg-[color:var(--surface-cream)]">
-                  <td className="p-3 font-semibold text-[color:var(--brand)]">{row.name}</td>
+                <tr key={idx} className="hover:bg-[color:var(--surface-hover)]">
+                  <td className="p-3 font-semibold text-[color:var(--text-primary)]">{row.name}</td>
                   <td className="p-3 text-right font-medium">{formatCurrency(row.amount)}</td>
-                  <td className="p-3 text-right font-bold text-gray-600">
+                  <td className="p-3 text-right font-semibold text-[color:var(--text-secondary)]">
                     {totalSales ? Math.round((row.amount / totalSales) * 100) : 0}%
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -195,36 +198,53 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
         <div className="border-b border-[color:var(--border-beige-light)] pb-3">
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <Calendar className="w-6 h-6 text-[color:var(--gold)]" />
-            SHIFT COLLECTIONS REPORT — {todayStr()}
+            Shift Collections Report — {todayStr()}
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Audit log of payments collected during active cashier shift</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-white p-5 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-            <div className="text-xs font-medium text-gray-500 uppercase">Total Shift Collections</div>
-            <div className="font-serif text-3xl font-bold text-[color:var(--brand)] mt-1">{formatCurrency(totalShift)}</div>
-          </div>
-
-          <div className="bg-white p-5 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-            <div className="text-xs font-medium text-gray-500 uppercase">Total Transactions</div>
-            <div className="font-serif text-3xl font-bold text-[color:var(--green)] mt-1">{payments.length}</div>
-          </div>
+          <StatTile label="Total Shift Collections" value={formatCurrency(totalShift)} tone="info" icon={<Wallet className="w-4 h-4" />} />
+          <StatTile label="Total Transactions" value={payments.filter(p => p.payment_type !== 'WRITE_OFF').length} tone="success" icon={<Receipt className="w-4 h-4" />} />
         </div>
 
-        <div className="bg-white p-6 rounded-lg border border-[color:var(--border-beige)] shadow-sm space-y-4">
-          <h3 className="font-semibold text-xs text-[color:var(--brand)]">Payment Method Collections</h3>
+        <Card className="space-y-4">
+          <h3 className="font-semibold text-xs text-[color:var(--text-primary)]">Payment Method Collections</h3>
           <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">
               <ReBarChart data={shiftData}>
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(value: any) => formatCurrency(Number(value))} />
-                <Bar dataKey="amount" fill={palette.chart[0]} radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-tertiary)' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: 'var(--text-tertiary)' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--surface-hover)' }} formatter={(value: any) => formatCurrency(Number(value))} />
+                <Bar dataKey="amount" fill={palette.chart[0]} radius={[6, 6, 0, 0]} maxBarSize={44} />
               </ReBarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </Card>
+
+        <Card padded={false} className="max-h-[50vh] overflow-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
+              <tr>
+                <th className="p-3">Payment Method</th>
+                <th className="p-3 text-right">Amount (₦)</th>
+                <th className="p-3 text-right">% Contribution</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[color:var(--border-subtle)]">
+              {shiftData.map((row, idx) => (
+                <tr key={idx} className="hover:bg-[color:var(--surface-hover)]">
+                  <td className="p-3 font-semibold text-[color:var(--text-primary)]">{row.name}</td>
+                  <td className="p-3 text-right font-medium">{formatCurrency(row.amount)}</td>
+                  <td className="p-3 text-right font-semibold text-[color:var(--text-secondary)]">
+                    {totalShift ? Math.round((row.amount / totalShift) * 100) : 0}%
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
       </div>
     );
   }
@@ -235,31 +255,19 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
       <div className="border-b border-[color:var(--border-beige-light)] pb-3">
         <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
           <PieChart className="w-6 h-6 text-[color:var(--gold)]" />
-          OCCUPANCY STATISTICS
+          Occupancy Statistics
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">Live room inventory and occupancy percentage</p>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-          <div className="text-xs font-medium text-gray-500 uppercase">Total Rooms</div>
-          <div className="font-serif text-2xl font-bold text-[color:var(--blue-accent)] mt-1">{totalRooms}</div>
-        </div>
-        <div className="bg-white p-4 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-          <div className="text-xs font-medium text-gray-500 uppercase">Occupied</div>
-          <div className="font-serif text-2xl font-bold text-[color:var(--green)] mt-1">{occupiedCount}</div>
-        </div>
-        <div className="bg-white p-4 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-          <div className="text-xs font-medium text-gray-500 uppercase">Vacant Clean</div>
-          <div className="font-serif text-2xl font-bold text-yellow-600 mt-1">{cleanCount}</div>
-        </div>
-        <div className="bg-white p-4 rounded-lg border border-[color:var(--border-beige)] shadow-sm text-center">
-          <div className="text-xs font-medium text-gray-500 uppercase">Occupancy Rate</div>
-          <div className="font-serif text-2xl font-bold text-[color:var(--brand)] mt-1">{occupancyRate}%</div>
-        </div>
+        <StatTile label="Total Rooms" value={totalRooms} tone="info" />
+        <StatTile label="Occupied" value={occupiedCount} tone="success" />
+        <StatTile label="Vacant Clean" value={cleanCount} tone="warning" />
+        <StatTile label="Occupancy Rate" value={`${occupancyRate}%`} tone="neutral" />
       </div>
 
-      <div className="bg-white p-6 rounded-lg border border-[color:var(--border-beige)] shadow-sm flex flex-col md:flex-row items-center justify-around gap-6">
+      <Card className="flex flex-col md:flex-row items-center justify-around gap-6">
         <div className="w-full md:w-1/2 h-64">
           <ResponsiveContainer width="100%" height="100%">
             <RePieChart>
@@ -276,32 +284,32 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
                   <Cell key={`cell-${index}`} fill={entry.color} />
                 ))}
               </Pie>
-              <Tooltip />
-              <Legend />
+              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Legend wrapperStyle={{ fontSize: '11px' }} />
             </RePieChart>
           </ResponsiveContainer>
         </div>
 
         <div className="w-full md:w-1/2 space-y-3 text-xs">
-          <h4 className="font-bold text-[color:var(--brand)] border-b pb-1 text-sm">Room Inventory Distribution</h4>
-          <div className="flex justify-between items-center p-2 bg-[color:var(--surface-cream)] rounded border border-[color:var(--green)]">
-            <span className="font-semibold text-[color:var(--brand-dark)]">Occupied Rooms:</span>
-            <span className="font-bold text-[color:var(--brand-dark)]">{occupiedCount} ({totalRooms ? Math.round((occupiedCount / totalRooms) * 100) : 0}%)</span>
+          <h4 className="font-bold text-[color:var(--text-primary)] border-b border-[color:var(--border-subtle)] pb-1 text-sm">Room Inventory Distribution</h4>
+          <div className="flex justify-between items-center p-2.5 rounded-[var(--radius-sm)] border" style={{ background: 'var(--status-occupied-bg)', borderColor: 'var(--status-occupied-border)', color: 'var(--status-occupied-fg)' }}>
+            <span className="font-semibold">Occupied Rooms:</span>
+            <span className="font-bold tabular-nums">{occupiedCount} ({totalRooms ? Math.round((occupiedCount / totalRooms) * 100) : 0}%)</span>
           </div>
-          <div className="flex justify-between items-center p-2 bg-yellow-50 rounded border border-yellow-200">
-            <span className="font-semibold text-yellow-900">Vacant Clean Rooms:</span>
-            <span className="font-bold text-yellow-900">{cleanCount} ({totalRooms ? Math.round((cleanCount / totalRooms) * 100) : 0}%)</span>
+          <div className="flex justify-between items-center p-2.5 rounded-[var(--radius-sm)] border" style={{ background: 'var(--status-clean-bg)', borderColor: 'var(--status-clean-border)', color: 'var(--status-clean-fg)' }}>
+            <span className="font-semibold">Vacant Clean Rooms:</span>
+            <span className="font-bold tabular-nums">{cleanCount} ({totalRooms ? Math.round((cleanCount / totalRooms) * 100) : 0}%)</span>
           </div>
-          <div className="flex justify-between items-center p-2 bg-[color:var(--surface-cream)] rounded border border-[color:var(--red)]">
-            <span className="font-semibold text-[color:var(--brand-dark)]">Vacant Dirty Rooms:</span>
-            <span className="font-bold text-[color:var(--brand-dark)]">{dirtyCount} ({totalRooms ? Math.round((dirtyCount / totalRooms) * 100) : 0}%)</span>
+          <div className="flex justify-between items-center p-2.5 rounded-[var(--radius-sm)] border" style={{ background: 'var(--status-dirty-bg)', borderColor: 'var(--status-dirty-border)', color: 'var(--status-dirty-fg)' }}>
+            <span className="font-semibold">Vacant Dirty Rooms:</span>
+            <span className="font-bold tabular-nums">{dirtyCount} ({totalRooms ? Math.round((dirtyCount / totalRooms) * 100) : 0}%)</span>
           </div>
-          <div className="flex justify-between items-center p-2 bg-gray-50 rounded border border-gray-200">
-            <span className="font-semibold text-gray-800">Unavailable / Maintenance:</span>
-            <span className="font-bold text-gray-800">{unavailableCount} ({totalRooms ? Math.round((unavailableCount / totalRooms) * 100) : 0}%)</span>
+          <div className="flex justify-between items-center p-2.5 rounded-[var(--radius-sm)] border" style={{ background: 'var(--status-unavailable-bg)', borderColor: 'var(--status-unavailable-border)', color: 'var(--status-unavailable-fg)' }}>
+            <span className="font-semibold">Unavailable / Maintenance:</span>
+            <span className="font-bold tabular-nums">{unavailableCount} ({totalRooms ? Math.round((unavailableCount / totalRooms) * 100) : 0}%)</span>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

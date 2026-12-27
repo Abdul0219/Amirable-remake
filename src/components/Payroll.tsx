@@ -60,7 +60,7 @@ export const Payroll: React.FC<PayrollProps> = ({ onAddEmployee, onProcessPayrol
       <div className="border-b border-[color:var(--border-beige-light)] pb-3">
         <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
           <Users className="w-6 h-6 text-[color:var(--gold)]" />
-          PAYROLL & STAFF MANAGEMENT
+          Payroll & Staff Management
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">Hotel staff directory and monthly payroll processing engine</p>
       </div>

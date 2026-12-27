@@ -22,6 +22,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npm run build:server
       - run: npm audit --audit-level=high
 
   e2e:
@@ -36,6 +37,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - run: npm run build:server
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()

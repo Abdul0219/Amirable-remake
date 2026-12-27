@@ -1,14 +1,40 @@
 import React, { useState } from 'react';
-import { Search, Bed, User, AlertCircle, PlusCircle } from 'lucide-react';
+import { Search, Bed, User, AlertCircle, PlusCircle, CheckCircle2, Sparkles, DoorOpen } from 'lucide-react';
 import { Room } from '../types';
 import { formatCurrency } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
+import { Button, StatTile } from './ui';
 
 interface WhitneyBoardProps {
   onRoomClick: (room: Room) => void;
   onAddRoomClick?: () => void;
 }
+
+type StatusKey = 'VACANT_CLEAN' | 'VACANT_DIRTY' | 'OCCUPIED' | 'UNAVAILABLE';
+
+const STATUS_META: Record<StatusKey, { label: string; short: string; bg: string; fg: string; border: string; dot: string }> = {
+  VACANT_CLEAN: {
+    label: 'Vacant Clean', short: 'CLEAN',
+    bg: 'var(--status-clean-bg)', fg: 'var(--status-clean-fg)',
+    border: 'var(--status-clean-border)', dot: 'var(--status-clean-dot)'
+  },
+  VACANT_DIRTY: {
+    label: 'Vacant Dirty', short: 'DIRTY',
+    bg: 'var(--status-dirty-bg)', fg: 'var(--status-dirty-fg)',
+    border: 'var(--status-dirty-border)', dot: 'var(--status-dirty-dot)'
+  },
+  OCCUPIED: {
+    label: 'Occupied', short: 'OCC',
+    bg: 'var(--status-occupied-bg)', fg: 'var(--status-occupied-fg)',
+    border: 'var(--status-occupied-border)', dot: 'var(--status-occupied-dot)'
+  },
+  UNAVAILABLE: {
+    label: 'Unavailable', short: 'OUT',
+    bg: 'var(--status-unavailable-bg)', fg: 'var(--status-unavailable-fg)',
+    border: 'var(--status-unavailable-border)', dot: 'var(--status-unavailable-dot)'
+  }
+};
 
 export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
   onRoomClick,
@@ -24,6 +50,15 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
+  const counts = {
+    all: rooms.length,
+    clean: rooms.filter(r => r.status === 'VACANT_CLEAN').length,
+    occupied: rooms.filter(r => r.status === 'OCCUPIED').length,
+    dirty: rooms.filter(r => r.status === 'VACANT_DIRTY').length,
+    unavailable: rooms.filter(r => r.status === 'UNAVAILABLE').length,
+  };
+  const occupancyRate = counts.all ? Math.round((counts.occupied / counts.all) * 100) : 0;
+
   const getCategoryName = (catId: number): string => {
     const cat = categories.find(c => c.id === catId);
     return cat ? cat.name : '';
@@ -33,128 +68,106 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
     const catName = getCategoryName(r.category_id).toLowerCase();
     const roomNum = r.room_number.toLowerCase();
     const query = searchQuery.toLowerCase();
-
     const matchesQuery = !query || roomNum.includes(query) || catName.includes(query);
     const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
-
     return matchesQuery && matchesStatus;
   });
 
-  const STATUS_STYLES: Record<string, { bg: string; text: string; label: string; short: string }> = {
-    VACANT_CLEAN: { bg: 'var(--status-clean-bg)', text: 'var(--status-clean-fg)', label: 'Vacant Clean', short: 'CLEAN' },
-    VACANT_DIRTY: { bg: 'var(--status-dirty-bg)', text: 'var(--status-dirty-fg)', label: 'Vacant Dirty', short: 'DIRTY' },
-    OCCUPIED: { bg: 'var(--status-occupied-bg)', text: 'var(--status-occupied-fg)', label: 'Occupied', short: 'OCC' },
-    UNAVAILABLE: { bg: 'var(--status-unavailable-bg)', text: 'var(--status-unavailable-fg)', label: 'Unavailable', short: 'OUT' }
-  };
+  const FILTERS: { id: string; label: string; count: number; dot?: string }[] = [
+    { id: 'ALL', label: 'All', count: counts.all },
+    { id: 'VACANT_CLEAN', label: 'Clean', count: counts.clean, dot: 'var(--status-clean-dot)' },
+    { id: 'OCCUPIED', label: 'Occupied', count: counts.occupied, dot: 'var(--status-occupied-dot)' },
+    { id: 'VACANT_DIRTY', label: 'Dirty', count: counts.dirty, dot: 'var(--status-dirty-dot)' },
+  ];
 
   return (
-    <div className="p-3 max-w-7xl mx-auto text-xs">
-      {/* Board Header & Controls */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-2 mb-3 border-b border-slate-300">
+    <div className="p-5 max-w-[1440px] mx-auto space-y-5">
+      {/* Header & Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-bold text-lg text-slate-800 tracking-tight flex items-center gap-1.5 uppercase">
-            <Bed className="w-5 h-5 text-[color:var(--blue-accent)]" />
+          <h1 className="text-2xl font-bold text-[color:var(--text-primary)] flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] bg-[color:var(--accent-soft-bg)] text-[color:var(--accent-soft-fg)]">
+              <Bed className="w-5 h-5" aria-hidden="true" />
+            </span>
             Whitney Board
           </h1>
-          <p className="text-xs text-slate-500">Real-time room status matrix and housekeeping overview</p>
+          <p className="mt-1 text-xs text-[color:var(--text-tertiary)]">
+            Real-time room status matrix and housekeeping overview
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          {/* Status Filter Tabs */}
-          <div className="flex bg-slate-200 border border-slate-300 rounded p-0.5 text-xs">
-            <button
-              type="button"
-              aria-pressed={statusFilter === 'ALL'}
-              onClick={() => setStatusFilter('ALL')}
-              className={`px-2 py-0.5 rounded transition-colors ${
-                statusFilter === 'ALL' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-900 hover:bg-slate-300'
-              }`}
-            >
-              All ({rooms.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={statusFilter === 'VACANT_CLEAN'}
-              onClick={() => setStatusFilter('VACANT_CLEAN')}
-              className={`px-2 py-0.5 rounded transition-colors ${
-                statusFilter === 'VACANT_CLEAN'
-                  ? 'bg-[color:var(--status-clean-bg)] text-[color:var(--status-clean-fg)] font-bold'
-                  : 'text-slate-900 hover:bg-slate-300'
-              }`}
-            >
-              Clean ({rooms.filter(r => r.status === 'VACANT_CLEAN').length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={statusFilter === 'OCCUPIED'}
-              onClick={() => setStatusFilter('OCCUPIED')}
-              className={`px-2 py-0.5 rounded transition-colors ${
-                statusFilter === 'OCCUPIED'
-                  ? 'bg-[color:var(--status-occupied-bg)] text-[color:var(--status-occupied-fg)] font-bold'
-                  : 'text-slate-900 hover:bg-slate-300'
-              }`}
-            >
-              Occupied ({rooms.filter(r => r.status === 'OCCUPIED').length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={statusFilter === 'VACANT_DIRTY'}
-              onClick={() => setStatusFilter('VACANT_DIRTY')}
-              className={`px-2 py-0.5 rounded transition-colors ${
-                statusFilter === 'VACANT_DIRTY'
-                  ? 'bg-[color:var(--status-dirty-bg)] text-[color:var(--status-dirty-fg)] font-bold'
-                  : 'text-slate-900 hover:bg-slate-300'
-              }`}
-            >
-              Dirty ({rooms.filter(r => r.status === 'VACANT_DIRTY').length})
-            </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-0.5 rounded-[var(--radius-md)] border border-[color:var(--border-subtle)] bg-[color:var(--surface)] p-1 shadow-xs">
+            {FILTERS.map(f => {
+              const active = statusFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(f.id)}
+                  className={`flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-[color:var(--accent-soft-bg)] text-[color:var(--accent-soft-fg)]'
+                      : 'text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)]'
+                  }`}
+                >
+                  {f.dot && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: f.dot }} aria-hidden="true" />}
+                  {f.label} <span className="tabular-nums opacity-75">({f.count})</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Search Box */}
-          <div className="relative flex-1 sm:w-48">
-            <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-slate-500" aria-hidden="true" />
+          <div className="relative sm:w-48">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-[color:var(--text-tertiary)]" aria-hidden="true" />
             <input
               type="text"
               aria-label="Filter rooms"
               placeholder="Filter rooms..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-7 pr-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:border-[color:var(--accent)] focus:ring-1 focus:ring-[color:var(--accent)]"
+              className="ui-input !pl-8"
             />
           </div>
 
           {isAdmin && onAddRoomClick && (
-            <button
-              onClick={onAddRoomClick}
-              className="flex items-center gap-1 px-2.5 py-1 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white text-xs font-semibold rounded transition-colors shadow-xs"
-            >
+            <Button variant="secondary" size="sm" onClick={onAddRoomClick}>
               <PlusCircle className="w-3.5 h-3.5" aria-hidden="true" />
               Add Room
-            </button>
+            </Button>
           )}
         </div>
       </div>
 
+      {/* KPI Summary */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatTile label="Occupancy" value={`${occupancyRate}%`} hint={`${counts.occupied} of ${counts.all} rooms`} tone="info" icon={<DoorOpen className="w-4 h-4" aria-hidden="true" />} />
+        <StatTile label="Vacant Clean" value={counts.clean} hint="Ready for check-in" tone="success" icon={<CheckCircle2 className="w-4 h-4" aria-hidden="true" />} />
+        <StatTile label="Needs Cleaning" value={counts.dirty} hint="Vacant dirty rooms" tone="danger" icon={<Sparkles className="w-4 h-4" aria-hidden="true" />} />
+        <StatTile label="Out of Service" value={counts.unavailable} hint="Unavailable rooms" tone="neutral" icon={<AlertCircle className="w-4 h-4" aria-hidden="true" />} />
+      </div>
+
       {/* Room Grid */}
       {filteredRooms.length === 0 ? (
-        <div className="bg-white border border-slate-300 rounded p-8 text-center text-slate-500">
-          <AlertCircle className="w-8 h-8 mx-auto text-slate-400 mb-2" />
-          <p className="text-xs font-semibold text-slate-700">No rooms match filter criteria.</p>
-          <p className="text-xs text-slate-500 mt-1">Try clearing search filters or add new rooms from Room Data.</p>
+        <div className="ui-card p-10 text-center">
+          <AlertCircle className="w-8 h-8 mx-auto text-[color:var(--text-tertiary)] mb-2" />
+          <p className="text-sm font-semibold text-[color:var(--text-primary)]">No rooms match filter criteria.</p>
+          <p className="mt-1 text-xs text-[color:var(--text-tertiary)]">Try clearing search filters or add new rooms from Room Data.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3">
           {filteredRooms.map(room => {
             const folio = folios.find(f => f.room_id === room.id && f.status === 'ACTIVE');
             const guest = folio ? guests.find(g => g.id === folio.guest_id) : null;
-            const style = STATUS_STYLES[room.status] || STATUS_STYLES.VACANT_CLEAN;
+            const meta = STATUS_META[room.status as StatusKey] || STATUS_META.VACANT_CLEAN;
 
             return (
               <div
                 key={room.id}
                 role="button"
                 tabIndex={0}
-                aria-label={`Room ${room.room_number}, ${style.label}${guest ? `, guest ${guest.firstname} ${guest.surname}` : ''}`}
+                aria-label={`Room ${room.room_number}, ${meta.label}${guest ? `, guest ${guest.firstname} ${guest.surname}` : ''}`}
                 onClick={() => onRoomClick(room)}
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -162,35 +175,39 @@ export const WhitneyBoard: React.FC<WhitneyBoardProps> = ({
                     onRoomClick(room);
                   }
                 }}
-                style={{ backgroundColor: style.bg, color: style.text }}
-                className="relative rounded p-2 min-h-[96px] cursor-pointer shadow-xs hover:shadow-md transition-all border border-black/20 flex flex-col justify-between select-none"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: meta.border,
+                  color: meta.fg,
+                  borderLeftColor: meta.dot,
+                }}
+                className="relative rounded-[var(--radius-lg)] border border-l-[3px] p-3 min-h-[116px] cursor-pointer shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-popover)] hover:-translate-y-0.5 transition-all flex flex-col justify-between select-none"
               >
-                {/* Room ID Tag */}
                 <div>
-                  <div className="font-bold text-xs tracking-tight opacity-95">
-                    Rm {room.room_number}
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-[13px] text-[color:var(--text-primary)]">Rm {room.room_number}</span>
+                    <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: meta.dot }} aria-hidden="true" />
                   </div>
-                  <div className="font-extrabold text-sm mt-0.5">
+                  <div className="mt-1 text-[15px] font-bold tabular-nums tracking-tight">
                     {folio ? formatCurrency(folio.balance) : formatCurrency(room.rate)}
                   </div>
                 </div>
 
-                {/* Guest Name if Occupied */}
                 {guest ? (
-                  <div className="text-xs font-semibold truncate my-0.5 flex items-center gap-1 opacity-95">
+                  <div className="text-[11px] font-medium truncate flex items-center gap-1 text-[color:var(--text-secondary)]">
                     <User className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span className="truncate">{guest.firstname} {guest.surname}</span>
                   </div>
                 ) : (
-                  <div className="text-xs font-medium opacity-80 my-0.5">
-                    {style.label}
-                  </div>
+                  <div className="text-[11px] opacity-80">{meta.label}</div>
                 )}
 
-                {/* Room Number Footer */}
-                <div className="flex justify-end items-end border-t border-black/15 pt-0.5 mt-0.5 opacity-90">
-                  <span className="text-xs uppercase px-1 rounded-sm bg-black/15 font-mono">
-                    {style.short}
+                <div className="flex justify-end pt-1">
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide"
+                    style={{ backgroundColor: meta.bg, color: meta.fg }}
+                  >
+                    {meta.short}
                   </span>
                 </div>
               </div>

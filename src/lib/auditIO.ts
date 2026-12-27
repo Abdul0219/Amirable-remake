@@ -1,10 +1,25 @@
 /** Persist and read audit deltas via SQLite (Tauri) or a rolling browser log. */
 import { invokeNative, isTauri } from './storage.ts';
+import { isServerMode, serverFetch } from './transport.ts';
 import type { AuditDelta, AuditEntry } from './audit.ts';
 
 export async function dispatchAudit(deltas: AuditDelta[], actor: string): Promise<void> {
   if (!deltas.length) return;
   const who = actor || 'system';
+
+  if (isServerMode()) {
+    for (const d of deltas) {
+      try {
+        await serverFetch('/api/audit', {
+          method: 'POST',
+          body: JSON.stringify({ entry: { ...d, actor: who } })
+        });
+      } catch (e) {
+        console.error('Failed to write server audit entry', e);
+      }
+    }
+    return;
+  }
 
   if (isTauri()) {
     for (const d of deltas) {
@@ -36,6 +51,15 @@ export async function dispatchAudit(deltas: AuditDelta[], actor: string): Promis
 }
 
 export async function readAuditLog(limit = 200): Promise<AuditEntry[]> {
+  if (isServerMode()) {
+    try {
+      const r = await serverFetch('/api/audit?limit=' + limit);
+      return (r.entries || []) as AuditEntry[];
+    } catch (e) {
+      console.error('Failed to read server audit log', e);
+      return [];
+    }
+  }
   if (isTauri()) {
     try {
       const json = await invokeNative<string>('read_audit', { limit });

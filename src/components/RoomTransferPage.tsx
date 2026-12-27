@@ -50,7 +50,7 @@ export const RoomTransferPage: React.FC<RoomTransferPageProps> = ({
       <div className="border-b border-[color:var(--border-beige-light)] pb-3">
         <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
           <ArrowRightLeft className="w-6 h-6 text-[color:var(--gold)]" />
-          ROOM TRANSFER MANAGEMENT
+          Room Transfer Management
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">Transfer active guest folios to a new room</p>
       </div>

@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
-import { AlertCircle, Wrench, ChevronLeft } from 'lucide-react';
+import { AlertCircle, Wrench, ChevronLeft, Server, CheckCircle2, Loader2 } from 'lucide-react';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useSyncStore } from '../store/syncStore';
 import { User } from '../types';
 import { hashPassword, verifyPassword, verifyLegacyPassword, isHashedPassword, validatePasswordPolicy } from '../lib/crypto';
 import { MAX_FAILED_ATTEMPTS, checkLockout, recordFailedAttempt, clearFailedAttempts } from '../lib/auth';
+import { isTauri, runSilently, seedSaveQueue } from '../lib/storage';
+import {
+  isServerMode, getServerUrl, setServerUrl, clearServerUrl,
+  testServerConnection, serverLogin, fetchServerState, clearServerToken
+} from '../lib/transport';
+import { hydrateStoresFromData } from '../lib/serverHydration';
 
 export const LoginModal: React.FC = () => {
   const users = useDataStore(s => s.users);
@@ -16,6 +22,13 @@ export const LoginModal: React.FC = () => {
   const updateCurrentUser = useAuthStore(s => s.updateCurrentUser);
   const setCurrentUser = useAuthStore(s => s.setCurrentUser);
   const setShowChangePassPrompt = useAuthStore(s => s.setShowChangePassPrompt);
+  const setBackendMode = useSyncStore(s => s.setBackendMode);
+  const setHydrated = useSyncStore(s => s.setHydrated);
+
+  const [serverUrlInput, setServerUrlInput] = useState(getServerUrl());
+  const [serverNotice, setServerNotice] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [serverMode, setServerMode] = useState(isServerMode());
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -35,6 +48,40 @@ export const LoginModal: React.FC = () => {
   const [recoveryConfirm, setRecoveryConfirm] = useState('');
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
+  const handleConnectServer = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setServerNotice(null);
+    setConnecting(true);
+    try {
+      const normalized = setServerUrl(serverUrlInput);
+      const health = await testServerConnection(normalized);
+      setServerUrlInput(normalized);
+      setServerMode(true);
+      setBackendMode('server');
+      setHydrated(false);
+      setServerNotice(`Connected to ${normalized} (schema ${health.schemaVersion}). Sign in below.`);
+      setError(null);
+    } catch (err: any) {
+      setServerMode(false);
+      setServerNotice(err?.message || 'Could not connect to server.');
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleUseLocalMode = () => {
+    clearServerUrl();
+    clearServerToken();
+    if (window.location.search.includes('server=')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    setServerMode(false);
+    setBackendMode(isTauri() ? 'tauri' : 'browser');
+    setHydrated(isTauri());
+    setServerNotice('Switched to local workstation storage.');
+    setError(null);
+  };
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -47,6 +94,31 @@ export const LoginModal: React.FC = () => {
 
     setBusy(true);
     try {
+      if (serverMode) {
+        const result = await serverLogin(username.trim(), password);
+        const { data } = await fetchServerState();
+        await hydrateStoresFromData(data);
+        seedSaveQueue(data);
+        const matched = (Array.isArray(data.users) ? data.users as User[] : [])
+          .find(u => u.id === result.user.id || u.username === result.user.username);
+        const activeUser: User = matched ?? {
+          id: result.user.id,
+          username: result.user.username,
+          role: result.user.role,
+          passwordHash: '',
+          fullname: result.user.username,
+          status: 'Active'
+        } as User;
+        setPassword('');
+        if (result.user.mustChangePassword || activeUser.mustChangePassword) {
+          setCurrentUser(activeUser);
+          setShowChangePassPrompt(true);
+        } else {
+          login(activeUser);
+        }
+        return;
+      }
+
       const idx = users.findIndex(u => u.username.toLowerCase() === username.trim().toLowerCase());
       if (idx < 0) {
         setError('Invalid username or password.');
@@ -210,8 +282,8 @@ export const LoginModal: React.FC = () => {
   const adminUsers = users.filter(u => u.role === 'Admin');
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[color:var(--brand-deep)] via-[color:var(--brand)] to-[color:var(--brand-deep)] flex items-center justify-center p-4">
-      <div className="bg-[color:var(--surface-cream-light)] rounded-xl shadow-2xl border border-[color:var(--gold)] max-w-md w-full p-8 text-xs text-gray-800 space-y-6">
+    <div className="overlay-scroll desktop-scrollbar h-dvh bg-gradient-to-br from-[color:var(--brand-deep)] via-[color:var(--brand)] to-[color:var(--brand-deep)] flex items-center justify-center p-4">
+      <div className="modal-modern bg-[color:var(--surface)] rounded-[var(--radius-xl)] shadow-[var(--shadow-modal)] border border-[color:var(--border-subtle)] max-w-md w-full p-8 text-xs text-[color:var(--text-primary)] space-y-6">
         {/* Logo Banner */}
         <div className="text-center space-y-2">
           <img
@@ -223,7 +295,43 @@ export const LoginModal: React.FC = () => {
           <h2 className="font-bold text-xl text-[color:var(--brand)] tracking-wide uppercase">
             AMIRABLE HOTEL & HOSPITALITY
           </h2>
-          <p className="text-gray-500 text-xs">Offline Hotel Management System</p>
+          <p className="text-gray-500 text-xs">{serverMode ? 'Shared Network Edition' : 'Offline Hotel Management System'}</p>
+        </div>
+
+        {/* Server connection: LAN IP or HTTPS tunnel URL */}
+        <div className="bg-[color:var(--surface-cream)] border border-[color:var(--border-subtle)] rounded p-3 space-y-2">
+          <div className="flex items-center gap-1.5 font-semibold text-[color:var(--brand)] text-xs">
+            <Server className="w-3.5 h-3.5" /> Shared Server Connection
+          </div>
+          <form onSubmit={handleConnectServer} className="flex gap-1.5">
+            <input
+              type="text"
+              value={serverUrlInput}
+              onChange={e => setServerUrlInput(e.target.value)}
+              placeholder="http://192.168.1.10:4321"
+              aria-label="Shared server URL"
+              className="flex-1 min-w-0 p-2 border border-gray-300 rounded text-xs focus:border-[color:var(--gold)] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={connecting}
+              className="px-3 py-2 bg-[color:var(--brand)] text-white text-xs font-bold rounded hover:opacity-90 disabled:opacity-60 whitespace-nowrap"
+            >
+              {connecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Connect'}
+            </button>
+          </form>
+          {serverNotice && (
+            <div className={`text-[11px] flex items-center gap-1 ${serverNotice.startsWith('Connected') ? 'text-emerald-700' : 'text-[color:var(--red)]'}`}>
+              {serverNotice.startsWith('Connected') && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+              <span>{serverNotice}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2 text-[11px] text-gray-600">
+            <span>{serverMode ? 'Using shared server data' : 'Using this PC\'s local storage'}</span>
+            <button type="button" onClick={serverMode ? handleUseLocalMode : handleConnectServer} className="font-semibold text-[color:var(--brand)] hover:underline">
+              {serverMode ? 'Use this PC only' : 'Connect to server'}
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -412,18 +520,24 @@ export const LoginModal: React.FC = () => {
               {busy ? 'SIGNING IN...' : 'SIGN IN TO AMIRABLE HM'}
             </button>
 
-            <button
-              type="button"
-              onClick={() => { setShowDiagnostics(true); setError(null); }}
-              className="w-full text-center text-xs font-semibold text-[color:var(--brand)] hover:underline flex items-center justify-center gap-1"
-            >
-              <Wrench className="w-3 h-3" /> Trouble signing in? Diagnostics &amp; local recovery
-            </button>
+            {serverMode ? (
+              <p className="text-[11px] text-gray-500 text-center">
+                Shared server mode — ask the server administrator to reset passwords or create accounts.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setShowDiagnostics(true); setError(null); }}
+                className="w-full text-center text-xs font-semibold text-[color:var(--brand)] hover:underline flex items-center justify-center gap-1"
+              >
+                <Wrench className="w-3 h-3" /> Trouble signing in? Diagnostics &amp; local recovery
+              </button>
+            )}
           </form>
         )}
 
         <div className="text-center text-xs text-gray-500 border-t pt-3">
-          &copy; 2026 Amirable Hotel & Hospitality. Standalone Offline Desktop Utility.
+          &copy; 2026 Amirable Hotel & Hospitality. {serverMode ? 'Shared Network Edition.' : 'Standalone Offline Desktop Utility.'}
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 import { useTableSort } from '../lib/tableSort';
+import { nextId } from '../lib/ids';
 
 const ROOM_SORT = {
   room_number: (r: Room) => r.room_number,
@@ -74,7 +75,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
       showToast(`Room ${roomNumber.trim()} updated.`, 'success');
     } else {
       useDataStore.getState().addRoom({
-        id: Date.now(),
+        id: nextId(),
         room_number: roomNumber.trim(),
         category_id: categoryId,
         rate: Number(rate),
@@ -92,7 +93,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
         <div>
           <h1 className="font-serif font-bold text-2xl text-[color:var(--brand)] flex items-center gap-2">
             <BedDouble className="w-6 h-6 text-[color:var(--gold)]" />
-            ROOM INVENTORY DATA
+            Room Inventory Data
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Manage room numbers, category classifications, and rates</p>
         </div>
@@ -213,7 +214,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
             <button
               onClick={() => {
                 if (newCatName.trim()) {
-                  const newCat: RoomCategory = { id: Date.now(), name: newCatName.trim(), base_rate: newCatRate || 20000 };
+                  const newCat: RoomCategory = { id: nextId(), name: newCatName.trim(), base_rate: newCatRate || 20000 };
                   useDataStore.getState().setCategories([...useDataStore.getState().categories, newCat]);
                   setNewCatName('');
                   setNewCatRate(20000);
@@ -273,7 +274,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
 
       {/* Edit Category Modal */}
       {editingCategory && (
-        <div className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
+        <div className="overlay-scroll desktop-scrollbar fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl max-w-md w-full p-6 border border-[color:var(--brand)]">
             <h3 className="font-serif font-bold text-base text-[color:var(--brand)] border-b pb-2 mb-4 flex items-center gap-2">
                 <Edit2 className="w-4 h-4 text-[color:var(--blue-accent)]" />
@@ -335,7 +336,7 @@ export const RoomData: React.FC<RoomDataProps> = () => {
 
       {/* Add / Edit Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
+        <div className="overlay-scroll desktop-scrollbar fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl max-w-md w-full p-6 border border-[color:var(--gold)]">
             <h3 className="font-serif font-bold text-base text-[color:var(--brand)] border-b pb-2 mb-4">
               {editingRoom ? `Edit Room ${editingRoom.room_number}` : 'Add New Room'}

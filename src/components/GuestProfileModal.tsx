@@ -3,6 +3,7 @@ import { X, Search, Calculator, CheckCircle2, User, CreditCard, FileText, ArrowR
 import { Room } from '../types';
 import { SettleBillModal } from './SettleBillModal';
 import { formatCurrency, getDesignations, getSexOptions, getNationalities, getBillToOptions, rebillFolio, todayStr } from '../lib/storage';
+import { getCompanyCredit } from '../lib/cityLedger';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
 import { useModalA11y } from '../lib/useModalA11y';
@@ -41,6 +42,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
   const charges = useDataStore(s => s.charges);
   const payments = useDataStore(s => s.payments);
   const categories = useDataStore(s => s.categories);
+  const companies = useDataStore(s => s.companies);
 
   const category = categories.find(c => c.id === room.category_id);
   const folio = folios.find(f => f.room_id === room.id && f.status === 'ACTIVE') ?? null;
@@ -98,7 +100,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
   useModalA11y(onClose, !showLookup && !showSettleModal, overlayRef);
   const [lookupMode, setLookupMode] = useState<'profile' | 'ledger'>('profile');
   const [lookupQuery, setLookupQuery] = useState('');
-  const [transferredCityBalance, setTransferredCityBalance] = useState(0);
+  const [companyId, setCompanyId] = useState<number | ''>('');
   const [selectedExistingGuestId, setSelectedExistingGuestId] = useState<number | null>(null);
 
   const snapToThousand = (val: number) => Math.max(0, Math.round(val / 1000) * 1000);
@@ -180,15 +182,15 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
         isComp: isComp ? 1 : 0,
         payableVal: Number(payableVal),
         billTo,
+        companyId: /company/i.test(billTo) && companyId ? Number(companyId) : null,
         notification,
-        billComment,
-        cityLedgerBalance: transferredCityBalance
+        billComment
       }
     });
   };
 
   // Populate form from selected existing guest
-  const selectGuestLookup = (g: any, cityBal = 0) => {
+  const selectGuestLookup = (g: any) => {
     setSelectedExistingGuestId(g.id);
     setDesignation(g.designation || 'MR');
     setSex(g.sex || 'M');
@@ -205,9 +207,6 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
     setToLocation(g.to_location || '');
     setOccupation(g.occupation || '');
 
-    if (cityBal > 0) {
-      setTransferredCityBalance(cityBal);
-    }
     setShowLookup(false);
   };
 
@@ -217,16 +216,16 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isNewCheckIn ? `Guest check-in for Room ${room.room_number}` : `Guest profile for Room ${room.room_number}`}
-      className="fixed inset-0 bg-black/60 z-[1000] overflow-y-auto"
+      className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] overflow-y-auto"
       onClick={onClose}
     >
       <div className="flex min-h-full items-start sm:items-center justify-center p-4">
         <div
-          className="max-w-4xl w-full bg-[color:var(--surface-cream-light)] border border-[color:var(--gold)] rounded-lg shadow-2xl overflow-hidden"
+          className="modal-modern max-w-4xl w-full bg-[color:var(--surface)] border border-[color:var(--border-subtle)] rounded-[var(--radius-xl)] shadow-[var(--shadow-modal)] overflow-hidden"
           onClick={e => e.stopPropagation()}
         >
         {/* Modal Header */}
-        <div className="bg-gradient-to-r from-[color:var(--brand)] to-[color:var(--brand-light)] text-white px-5 py-3 font-semibold text-sm flex justify-between items-center">
+        <div className="bg-[color:var(--brand)] text-white px-6 py-3.5 font-semibold text-sm flex justify-between items-center">
           <span className="flex items-center gap-2">
             <User className="w-4 h-4 text-[color:var(--gold)]" />
             {isNewCheckIn ? `Guest Check-In — Room ${room.room_number}` : `Guest Profile — Room ${room.room_number}`}
@@ -646,9 +645,28 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                     </div>
                   </div>
 
-                  {transferredCityBalance > 0 && (
-                    <div className="p-2 bg-[color:var(--surface-cream)] border border-[color:var(--gold)] rounded text-xs text-[color:var(--gold-dark)] font-medium">
-                      Outstanding City Ledger Balance ({formatCurrency(transferredCityBalance)}) will be added to this check-in folio.
+                  {/company/i.test(billTo) && (
+                    <div className="mt-2">
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofile-company-account">
+                        Corporate Account
+                      </label>
+                      <select
+                        id="guestprofile-company-account"
+                        value={companyId}
+                        onChange={e => setCompanyId(e.target.value ? Number(e.target.value) : '')}
+                        className="w-full text-xs p-2 border border-gray-300 rounded"
+                      >
+                        <option value="">-- Select Company Account --</option>
+                        {companies.map(c => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/company/i.test(billTo) && companyId && getCompanyCredit(Number(companyId), payments) > 0 && (
+                    <div className="mt-2 p-2 bg-[color:var(--surface-cream)] border border-[color:var(--gold)] rounded text-xs text-[color:var(--gold-dark)] font-medium">
+                      On-account credit ({formatCurrency(getCompanyCredit(Number(companyId), payments))}) will be applied to this folio.
                     </div>
                   )}
                 </div>
@@ -681,7 +699,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
       {/* Guest Lookup Overlay */}
       {showLookup && (
         <div
-          className="fixed inset-0 bg-black/60 z-[1100] flex items-center justify-center p-4"
+          className="overlay-scroll desktop-scrollbar fixed inset-0 bg-black/60 z-[1100] flex items-center justify-center p-4"
           onClick={e => e.stopPropagation()}
         >
           <div className="bg-white rounded-lg shadow-2xl max-w-xl w-full p-5 border border-[color:var(--gold)]">

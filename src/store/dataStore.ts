@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import {
   Room, RoomCategory, Guest, Folio, FolioCharge, Payment,
   ChartOfAccount, Reservation, MenuItem, StockItem, StockMovement,
-  Employee, PayrollRecord, User, Company, SystemSettings, RolePermissions, GLTransaction
+  Employee, PayrollRecord, User, Company, SystemSettings, RolePermissions, GLTransaction, NightAuditRun
 } from '../types';
 import { loadJSON, getCategories, getRolePermissions } from '../lib/storage';
 
@@ -25,6 +25,7 @@ interface DataState {
   users: User[];
   rolePermissions: RolePermissions;
   transactions: GLTransaction[];
+  nightAuditRuns: NightAuditRun[];
 
   setSettings: (s: SystemSettings) => void;
   setCategories: (c: RoomCategory[]) => void;
@@ -44,6 +45,7 @@ interface DataState {
   setUsers: (u: User[]) => void;
   setRolePermissions: (r: RolePermissions) => void;
   setTransactions: (t: GLTransaction[]) => void;
+  setNightAuditRuns: (r: NightAuditRun[]) => void;
 
   addRoom: (r: Room) => void;
   updateRoom: (id: number, partial: Partial<Room>) => void;
@@ -94,6 +96,7 @@ export const useDataStore = create<DataState>((set) => ({
   users: loadJSON<User[]>('users', []),
   rolePermissions: getRolePermissions(),
   transactions: loadJSON<GLTransaction[]>('journalEntries', []),
+  nightAuditRuns: loadJSON<NightAuditRun[]>('nightAuditRuns', []),
 
   setSettings: (s) => set({ settings: s }),
   setCategories: (c) => set({ categories: c }),
@@ -113,6 +116,7 @@ export const useDataStore = create<DataState>((set) => ({
   setUsers: (u) => set({ users: u }),
   setRolePermissions: (r) => set({ rolePermissions: r }),
   setTransactions: (t) => set({ transactions: t }),
+  setNightAuditRuns: (r) => set({ nightAuditRuns: r }),
 
   addRoom: (r) => set((s) => ({ rooms: [...s.rooms, r] })),
   updateRoom: (id, partial) => set((s) => ({ rooms: s.rooms.map((r) => (r.id === id ? { ...r, ...partial } : r)) })),

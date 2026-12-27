@@ -46,14 +46,14 @@ export const DialogHost: React.FC = () => {
   return (
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-[3000] flex items-center justify-center bg-slate-950/55 p-4"
+      className="overlay-scroll desktop-scrollbar fixed inset-0 z-[3000] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] p-4"
       role="presentation"
       onMouseDown={event => {
         if (event.target === event.currentTarget) close(request.kind === 'confirm' ? false : null);
       }}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-lg border border-(--border-neutral) bg-(--surface-cream-light) text-(--ink) shadow-2xl"
+        className="w-full max-w-md overflow-hidden rounded-[var(--radius-xl)] border border-[color:var(--border-subtle)] bg-[color:var(--surface)] text-[color:var(--text-primary)] shadow-[var(--shadow-modal)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
