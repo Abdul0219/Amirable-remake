@@ -1,7 +1,7 @@
 {
   "name": "amirable-hm",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Offline-first hotel management system for Amirable Hotel: front desk, folios, POS, inventory, payroll and accounting, with a Tauri desktop build.",
   "type": "module",
   "scripts": {
