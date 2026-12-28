@@ -108,6 +108,8 @@ export interface HealthResponse {
   revision: number;
   serverTime: string;
   authRequired: boolean;
+  /** True only while a fresh server database has no user accounts yet. */
+  bootstrapRequired?: boolean;
 }
 
 export async function testServerConnection(url?: string): Promise<HealthResponse> {

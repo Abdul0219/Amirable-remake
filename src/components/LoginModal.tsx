@@ -6,12 +6,14 @@ import { useSyncStore } from '../store/syncStore';
 import { User } from '../types';
 import { hashPassword, verifyPassword, verifyLegacyPassword, isHashedPassword, validatePasswordPolicy } from '../lib/crypto';
 import { MAX_FAILED_ATTEMPTS, checkLockout, recordFailedAttempt, clearFailedAttempts } from '../lib/auth';
-import { isTauri, runSilently, seedSaveQueue } from '../lib/storage';
+import { isTauri, runSilently, seedSaveQueue, loadAllFromBackend } from '../lib/storage';
 import {
   isServerMode, getServerUrl, setServerUrl, clearServerUrl,
-  testServerConnection, serverLogin, fetchServerState, clearServerToken
+  testServerConnection, serverLogin, fetchServerState, clearServerToken, serverFetch
 } from '../lib/transport';
 import { hydrateStoresFromData } from '../lib/serverHydration';
+import { canStartLocalServer, startLocalServer } from '../lib/localServer';
+import { buildBackupSnapshot } from '../lib/backup';
 
 export const LoginModal: React.FC = () => {
   const users = useDataStore(s => s.users);
@@ -28,6 +30,8 @@ export const LoginModal: React.FC = () => {
   const [serverUrlInput, setServerUrlInput] = useState(getServerUrl());
   const [serverNotice, setServerNotice] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [startingLocal, setStartingLocal] = useState(false);
+  const canHostServer = canStartLocalServer();
   const [serverMode, setServerMode] = useState(isServerMode());
 
   const [username, setUsername] = useState('');
@@ -66,6 +70,57 @@ export const LoginModal: React.FC = () => {
       setServerNotice(err?.message || 'Could not connect to server.');
     } finally {
       setConnecting(false);
+    }
+  };
+
+  /**
+   * Upgrade path: turn an already-installed desktop PC into the shared server.
+   * First-run installations tick the equivalent checkbox in the wizard; an
+   * upgraded install skips that wizard, so this button starts the same bundled
+   * sidecar and bootstraps the fresh server DB from this PC's local data.
+   */
+  const handlePromoteToServer = async () => {
+    if (startingLocal || serverMode) return;
+    setServerNotice(null);
+    setError(null);
+    setStartingLocal(true);
+    try {
+      // Make sure local SQLite data is fully loaded before copying it over.
+      if (backendMode === 'tauri' && !hydrated) {
+        await loadAllFromBackend();
+      }
+      const local = await startLocalServer();
+      const health = await testServerConnection(local.url);
+      if (health.bootstrapRequired) {
+        const snapshot = buildBackupSnapshot(useDataStore.getState(), true).data;
+        const localUsers = Array.isArray(snapshot.users) ? snapshot.users as any[] : [];
+        const hasAdmin = localUsers.some(u => u && String(u.role ?? '').toLowerCase() === 'admin');
+        if (!hasAdmin) {
+          throw new Error('No Administrator account was found in this PC\'s data. Sign in locally and create an Admin first.');
+        }
+        await serverFetch('/api/bootstrap', {
+          method: 'POST',
+          body: JSON.stringify({ users: localUsers, data: snapshot })
+        });
+        setServerNotice(
+          `Shared server started with this PC's existing data. Other devices: ${local.lanUrl || local.url}. Sign in below.`
+        );
+      } else {
+        setServerNotice(`Shared server is already running at ${local.url} with existing accounts. Sign in below.`);
+      }
+      setServerUrlInput(local.url);
+      setServerMode(true);
+      setBackendMode('server');
+      setHydrated(false);
+    } catch (err: any) {
+      const message = err?.message || 'Could not start the built-in shared server.';
+      clearServerUrl();
+      setServerMode(false);
+      setBackendMode(isTauri() ? 'tauri' : 'browser');
+      setHydrated(isTauri());
+      setServerNotice(message);
+    } finally {
+      setStartingLocal(false);
     }
   };
 
@@ -321,8 +376,8 @@ export const LoginModal: React.FC = () => {
             </button>
           </form>
           {serverNotice && (
-            <div className={`text-[11px] flex items-center gap-1 ${serverNotice.startsWith('Connected') ? 'text-emerald-700' : 'text-[color:var(--red)]'}`}>
-              {serverNotice.startsWith('Connected') && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+            <div className={`text-[11px] flex items-center gap-1 ${serverNotice.startsWith('Connected') || serverNotice.startsWith('Shared server') ? 'text-emerald-700' : 'text-[color:var(--red)]'}`}>
+              {(serverNotice.startsWith('Connected') || serverNotice.startsWith('Shared server')) && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
               <span>{serverNotice}</span>
             </div>
           )}
@@ -332,6 +387,17 @@ export const LoginModal: React.FC = () => {
               {serverMode ? 'Use this PC only' : 'Connect to server'}
             </button>
           </div>
+          {canHostServer && !serverMode && (
+            <button
+              type="button"
+              onClick={handlePromoteToServer}
+              disabled={startingLocal || connecting}
+              className="w-full mt-1 py-1.5 border border-[color:var(--brand)] text-[color:var(--brand)] rounded font-semibold text-[11px] hover:bg-[color:var(--surface)] disabled:opacity-60 flex items-center justify-center gap-1.5"
+            >
+              <Server className="w-3.5 h-3.5" />
+              {startingLocal ? 'STARTING SHARED SERVER…' : 'This device is the server machine'}
+            </button>
+          )}
         </div>
 
         {error && (

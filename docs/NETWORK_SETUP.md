@@ -35,6 +35,8 @@ What happens automatically:
 - The installer adds an inbound firewall rule for TCP 4321 on the **Private** profile. If your IT policy blocks that, add it manually as in §2.
 - **Do not tick the box on client computers** — on those PCs, leave it unticked and enter the server PC's LAN URL on the sign-in screen instead.
 
+> **Upgrading an existing installation?** The wizard only runs on a fresh setup, so after installing the new release over an older one, click **"This device is the server machine"** in the **Shared Server Connection** box on the sign-in screen instead. It starts the same bundled server and copies this PC's existing users, settings and hotel data into the server database — no data loss, no manual Node.js setup. Then sign in with your existing username/password and give the displayed LAN URL to other devices.
+>
 > The server keeps running after you close the app window, but it does not register as a Windows service. If the server PC reboots, open the desktop app once to restart the server (or configure Task Scheduler with the bundled `node.exe` and `index.cjs` as in §1 for automatic boot start). For a dedicated always-on server PC without the desktop app, follow §1 below.
 
 ## 1. Prepare the server PC (always-on Windows machine)
