@@ -8,10 +8,13 @@ An offline-first hotel management system for Amirable Hotel & Hospitality. The s
 - **Accounting** — chart of accounts, journal entries and general ledger, sales/shift/occupancy reports, night audit, guest checks and statements.
 - **Operations** — point of sale with menu items, stock and stock movements, employees and payroll.
 - **Administration** — first-run setup wizard, users and a role-permission matrix for Admin / Manager / Front Desk / Accountant, system settings, themes, file maintenance, JSON backup and CSV export, a SQLite schema viewer, and `.ics` bill export to the system calendar.
+- **Controls & assurance** — sequential receipt numbering with an auditable void/refund trail, explicit end-of-shift cash reconciliation with variance tracking, an Admin-only audit-trail viewer, debt-aging filters on the City Ledger, restore previews that show per-section differences before applying a backup, and a visible offline queue when the shared server is unreachable.
 
 Folio balances are recalculated on demand from the length of stay: room charge is `rate_per_night × nights`. For active folios, nights run to the later of the booked departure date and today (so extra nights bill automatically); checked-out folios are capped at departure. `rebillFolio()` is the single source of truth for settlement balances. Night Audit records immutable `nightAuditRuns` (date, actor, rooms, daily revenue) with per-date idempotency and reversal support — it reconciles balances rather than posting duplicate `ROOM` charges.
 
-City Ledger tracks corporate accounts as a derived view of folios and receipts (`src/lib/cityLedger.ts`). Folios can be linked to a company at check-in (Bill To: Company) or assigned later from City Ledger. Each company's outstanding balance is the sum of its unpaid checked-out folios minus any unallocated receipts held as on-account credit. Bulk corporate receipts are allocated oldest-folio-first (FIFO) through `planReceiptAllocation()`, surplus becomes on-account credit for future check-ins, and every touched folio balance is refreshed through `rebillFolio()`. Outstanding folios can also be multi-selected and cleared in one action via `planBulkClear()` — either by recording a batch payment or, for Administrators only, writing off bad debt (`WRITE_OFF`, excluded from Shift Collections).
+City Ledger tracks corporate accounts **and guest accounts** as a derived view of folios and receipts (`src/lib/cityLedger.ts`). Folios can be linked to a company at check-in (Bill To: Company) or assigned later from City Ledger. Each company's outstanding balance is the sum of its unpaid checked-out folios minus any unallocated receipts held as on-account credit. Bulk corporate receipts are allocated oldest-folio-first (FIFO) through `planReceiptAllocation()`, surplus becomes on-account credit for future check-ins, and every touched folio balance is refreshed through `rebillFolio()`. Outstanding folios can also be multi-selected and cleared in one action via `planBulkClear()` — either by recording a batch payment or, for Administrators only, writing off bad debt (`WRITE_OFF`, excluded from Shift Collections).
+
+Guest accounts work the same way but resolve identity by name: `normalizeGuestKey()` collapses casing/spacing so the same person stays one account even when booked into several rooms. `getGuestSummaries()` groups a guest's folios across every room they occupy, and `planGuestReceiptAllocation()` spreads a single payment across all of those folios (FIFO, with the folio the cashier clicked prioritised first) while holding any surplus as on-account credit for the next stay. Duplicate guest profiles are detected at check-in (`src/lib/guests.ts`) and can be merged from the guest directory, which remaps every linked folio.
 
 ## Tech stack
 
@@ -83,7 +86,7 @@ src/
     storage.ts            persistence, lookup lists, permissions
     saveQueue.ts          debounced atomic saves with retry backoff
     billing.ts            pure folio/night/currency calculations
-    cityLedger.ts         corporate balances, FIFO receipts, bulk clearance
+    cityLedger.ts         guest & corporate balances, FIFO receipts, bulk clearance
     crypto.ts, auth.ts    password hashing, policy, lockout, permissions
     backup.ts, backupIO.ts  versioned backup validation, migration, restore
     audit.ts, auditIO.ts  immutable change-audit diffing and persistence
@@ -114,6 +117,6 @@ e2e/server-mode.spec.ts   Playwright two-device shared-server flow
 ## Notes
 
 - Passwords are salted PBKDF2-SHA256 hashes; sessions are memory-only with a 30-minute idle timeout. Legacy plaintext accounts are migrated on first load.
-- `npm test` covers billing, city ledger allocation/bulk clearance, auth, backup validation/migration, restore round-trip, audit diffing, save-queue retry, IDs, night audit runs, permission gating, and the shared-server REST API (72 cases); `npm run test:e2e` runs 13 Playwright browser flows covering setup/login, backup/restore, check-in→checkout, partial settlement, company FIFO receipts, bulk clearance/write-off, night audit run/reversal, shortcuts, forms, theming, and two-device shared-server synchronization.
+- `npm test` covers billing, guest & corporate city ledger allocation/bulk clearance, guest duplicate detection & merge, receipt numbering/void/refund, shift reconciliation, offline pending-action queue, restore preview, auth, backup validation/migration, restore round-trip, audit diffing, save-queue retry, IDs, night audit runs, permission gating, and the shared-server REST API (95 cases); `npm run test:e2e` runs 15 Playwright browser flows covering setup/login, backup export/restore-preview round-trip, check-in→checkout, partial settlement, company and multi-room guest FIFO receipts, bulk clearance/write-off, night audit run/reversal, shortcuts, forms, theming, and two-device shared-server synchronization.
 - `cargo` tests for the Rust layer run in GitHub Actions (`ci.yml`).
 - A React error boundary, rotating local diagnostic log, and on-demand chunk loading (charts/PDF) protect uptime and keep the initial app shell small.

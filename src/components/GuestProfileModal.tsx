@@ -4,6 +4,7 @@ import { Room } from '../types';
 import { SettleBillModal } from './SettleBillModal';
 import { formatCurrency, getDesignations, getSexOptions, getNationalities, getBillToOptions, rebillFolio, todayStr } from '../lib/storage';
 import { getCompanyCredit } from '../lib/cityLedger';
+import { findGuestMatches } from '../lib/guests';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
 import { useModalA11y } from '../lib/useModalA11y';
@@ -102,6 +103,14 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
   const [lookupQuery, setLookupQuery] = useState('');
   const [companyId, setCompanyId] = useState<number | ''>('');
   const [selectedExistingGuestId, setSelectedExistingGuestId] = useState<number | null>(null);
+  const [dismissedMatches, setDismissedMatches] = useState<string>('');
+
+  const allGuests = useDataStore(s => s.guests);
+  const potentialMatches = !selectedExistingGuestId && firstname.trim() && surname.trim()
+    ? findGuestMatches(allGuests, { firstname, surname, phone, email }).slice(0, 3)
+    : [];
+  const matchKey = `${firstname.trim().toLowerCase()}|${surname.trim().toLowerCase()}|${phone.trim()}`;
+  const showMatchBanner = potentialMatches.length > 0 && dismissedMatches !== matchKey;
 
   const snapToThousand = (val: number) => Math.max(0, Math.round(val / 1000) * 1000);
   const calcNights = () => Math.max(1, Math.round((new Date(departureDate).getTime() - new Date(arrivalDate).getTime()) / 86400000));
@@ -216,12 +225,12 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isNewCheckIn ? `Guest check-in for Room ${room.room_number}` : `Guest profile for Room ${room.room_number}`}
-      className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] overflow-y-auto"
+      className="mobile-sheet overlay-scroll desktop-scrollbar fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] overflow-y-auto"
       onClick={onClose}
     >
       <div className="flex min-h-full items-start sm:items-center justify-center p-4">
         <div
-          className="modal-modern max-w-4xl w-full bg-[color:var(--surface)] border border-[color:var(--border-subtle)] rounded-[var(--radius-xl)] shadow-[var(--shadow-modal)] overflow-hidden"
+          className="sheet-card modal-modern max-w-4xl w-full bg-[color:var(--surface)] border border-[color:var(--border-subtle)] rounded-[var(--radius-xl)] shadow-[var(--shadow-modal)] overflow-hidden"
           onClick={e => e.stopPropagation()}
         >
         {/* Modal Header */}
@@ -671,6 +680,38 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Duplicate-guest detection */}
+              {showMatchBanner && (
+                <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2 font-bold text-amber-900">
+                    <span>Possible existing guest profile found</span>
+                    <button type="button" onClick={() => setDismissedMatches(matchKey)}
+                      className="text-[11px] font-semibold text-amber-800 hover:underline">
+                      Create new anyway
+                    </button>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-amber-800">
+                    Reusing the existing profile keeps all folios and City Ledger debts together.
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    {potentialMatches.map(({ guest, reason }) => (
+                      <div key={guest.id} className="flex items-center justify-between gap-2 rounded border border-amber-200 bg-white px-2.5 py-1.5">
+                        <span className="text-[color:var(--text-primary)]">
+                          {guest.firstname} {guest.surname}
+                          <span className="ml-1.5 text-[10px] text-[color:var(--text-tertiary)]">
+                            {guest.phone || guest.guest_id} · matched by {reason.replace('-', ' ')}
+                          </span>
+                        </span>
+                        <button type="button" onClick={() => selectGuestLookup(guest)}
+                          className="rounded bg-[color:var(--brand)] px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-90">
+                          Use this profile
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Submit Buttons */}
               <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">

@@ -246,6 +246,22 @@ export class ServerDatabase {
     return dest;
   }
 
+  /** Inspect the rolling backup directory for scheduled-backup status. */
+  listBackups(): { name: string; size: number; modifiedAt: string }[] {
+    const dir = path.join(this.dataDir, 'backups');
+    try {
+      return fs.readdirSync(dir)
+        .filter(f => f.startsWith('amirable_') && f.endsWith('.db'))
+        .map(name => {
+          const st = fs.statSync(path.join(dir, name));
+          return { name, size: st.size, modifiedAt: st.mtime.toISOString() };
+        })
+        .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+    } catch {
+      return [];
+    }
+  }
+
   /** Build a versioned JSON backup envelope compatible with the desktop restore UI. */
   buildJsonBackup(appVersion: string): Record<string, unknown> {
     const data = this.loadAll();

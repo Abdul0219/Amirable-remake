@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Company, Folio, FolioCharge, Payment } from '../src/types.ts';
+import type { Company, Folio, FolioCharge, Guest, Payment, Room } from '../src/types.ts';
 import {
   folioOutstanding,
   getCityLedgerFolios,
   getCompanyCredit,
   getCompanySummaries,
+  getGuestCredit,
+  getGuestSummaries,
+  normalizeGuestKey,
   planBulkClear,
+  planGuestReceiptAllocation,
   planReceiptAllocation
 } from '../src/lib/cityLedger.ts';
 
@@ -174,3 +178,107 @@ test('planBulkClear excludes already-settled folios', () => {
   });
   assert.deepEqual(plan, [{ folioId: 2, folioNumber: '5001', companyId: 10, amount: 16000 }]);
 });
+
+// ---- Guest-level City Ledger accounts (one guest, multiple rooms) ----
+
+const guests: Guest[] = [
+  { id: 1, guest_id: '1001', designation: 'Mr', firstname: 'Musa', surname: 'Bello', sex: 'M', nationality: 'NG' },
+  { id: 2, guest_id: '1002', designation: 'Mr', firstname: 'musa', surname: 'BELLO', sex: 'M', nationality: 'NG' },
+  { id: 3, guest_id: '1003', designation: 'Mrs', firstname: 'Ada', surname: 'Okafor', sex: 'F', nationality: 'NG' }
+];
+
+const rooms: Room[] = [
+  { id: 1, room_number: '101', category_id: 1, status: 'VACANT_CLEAN', rate: 10000 },
+  { id: 2, room_number: '102', category_id: 1, status: 'VACANT_CLEAN', rate: 10000 },
+  { id: 3, room_number: '103', category_id: 1, status: 'VACANT_CLEAN', rate: 10000 }
+];
+
+const guestFolios: Folio[] = [
+  makeFolio({ id: 101, folio_number: '6001', guest_id: 1, room_id: 1, arrival_date: '2026-03-01', departure_date: '2026-03-03' }),
+  makeFolio({ id: 102, folio_number: '6002', guest_id: 2, room_id: 2, arrival_date: '2026-03-02', departure_date: '2026-03-04' }),
+  makeFolio({ id: 103, folio_number: '6003', guest_id: 3, room_id: 3, arrival_date: '2026-03-01', departure_date: '2026-03-03' })
+];
+
+const guestLedger = { folios: guestFolios, charges: [] as FolioCharge[], payments: [] as Payment[], guests, rooms, throughDate: AS_OF };
+const MUSA_KEY = 'musa bello';
+
+test('normalizeGuestKey merges casing and spacing variations', () => {
+  assert.equal(normalizeGuestKey(' Musa ', 'BELLO'), MUSA_KEY);
+  assert.equal(normalizeGuestKey('musa', 'bello'), MUSA_KEY);
+  assert.equal(normalizeGuestKey('', ''), '');
+});
+
+test('getGuestSummaries groups duplicate guest records and all their rooms into one account', () => {
+  const summaries = getGuestSummaries(guestLedger);
+  assert.equal(summaries.length, 2);
+  assert.equal(summaries[0].guestKey, 'ada okafor');
+  assert.equal(summaries[1].guestKey, MUSA_KEY);
+  assert.equal(summaries[1].name, 'Musa Bello');
+  assert.deepEqual(summaries[1].guestIds, [1, 2]);
+  assert.deepEqual(summaries[1].rooms, ['101', '102']);
+  assert.deepEqual(summaries[1].folios.map(e => e.folio.id), [101, 102]);
+  assert.equal(summaries[1].outstanding, 40000);
+  assert.equal(summaries[1].credit, 0);
+  assert.equal(summaries[1].netBalance, 40000);
+});
+
+test('getGuestCredit counts only unallocated guest receipts and excludes write-offs', () => {
+  const withCredits: Payment[] = [
+    { id: 1, folio_id: null, guest_key: MUSA_KEY, amount: 3000, payment_method: 'Cash', payment_type: 'ADD PAYMENT', doc_date: AS_OF },
+    { id: 2, folio_id: 101, guest_key: MUSA_KEY, amount: 1000, payment_method: 'Cash', payment_type: 'ADD PAYMENT', doc_date: AS_OF },
+    { id: 3, folio_id: null, guest_key: MUSA_KEY, amount: 5000, payment_method: 'Write Off', payment_type: 'WRITE_OFF', doc_date: AS_OF },
+    { id: 4, folio_id: null, guest_key: 'ada okafor', amount: 700, payment_method: 'Cash', payment_type: 'ADD PAYMENT', doc_date: AS_OF }
+  ];
+  assert.equal(getGuestCredit(MUSA_KEY, withCredits), 3000);
+  assert.equal(getGuestCredit('ada okafor', withCredits), 700);
+  assert.equal(getGuestCredit(null, withCredits), 0);
+  // 40,000 outstanding − 1,000 folio payment − 3,000 guest credit = 36,000 net
+  assert.equal(getGuestSummaries({ ...guestLedger, payments: withCredits })[1].netBalance, 36000);
+});
+
+test('getCityLedgerFolios scopes by guest key across duplicate guest records', () => {
+  const entries = getCityLedgerFolios({ ...guestLedger, guestKey: MUSA_KEY });
+  assert.deepEqual(entries.map(e => e.folio.id), [101, 102]);
+  assert.deepEqual(getCityLedgerFolios({ ...guestLedger, guestKey: 'ada okafor' }).map(e => e.folio.id), [103]);
+});
+
+test('planGuestReceiptAllocation spreads one payment FIFO across all rooms and holds surplus as credit', () => {
+  const partial = planGuestReceiptAllocation({ ...guestLedger, guestKey: MUSA_KEY, amount: 25000 });
+  assert.deepEqual(partial.allocations, [
+    { folioId: 101, folioNumber: '6001', amount: 20000 },
+    { folioId: 102, folioNumber: '6002', amount: 5000 }
+  ]);
+  assert.equal(partial.applied, 25000);
+  assert.equal(partial.unallocated, 0);
+
+  const surplus = planGuestReceiptAllocation({ ...guestLedger, guestKey: MUSA_KEY, amount: 45000 });
+  assert.equal(surplus.applied, 40000);
+  assert.equal(surplus.unallocated, 5000);
+  assert.deepEqual(surplus.allocations.map(a => a.folioId), [101, 102]);
+});
+
+test('planGuestReceiptAllocation can prioritize the folio the cashier clicked Pay on', () => {
+  const plan = planGuestReceiptAllocation({ ...guestLedger, guestKey: MUSA_KEY, amount: 25000, priorityFolioId: 102 });
+  assert.deepEqual(plan.allocations, [
+    { folioId: 102, folioNumber: '6002', amount: 20000 },
+    { folioId: 101, folioNumber: '6001', amount: 5000 }
+  ]);
+});
+
+test('posting a guest payment makes every touched room folio rebill-consistent', () => {
+  const plan = planGuestReceiptAllocation({ ...guestLedger, guestKey: MUSA_KEY, amount: 25000 });
+  const posted: Payment[] = plan.allocations.map((a, i) => ({
+    id: 200 + i,
+    folio_id: a.folioId,
+    guest_key: MUSA_KEY,
+    amount: a.amount,
+    payment_method: 'Cash',
+    payment_type: 'ADD PAYMENT',
+    doc_date: AS_OF
+  }));
+  const allPayments = [...posted];
+  assert.equal(folioOutstanding(guestFolios[0], [], allPayments, AS_OF), 0);
+  assert.equal(folioOutstanding(guestFolios[1], [], allPayments, AS_OF), 15000);
+  assert.equal(getCityLedgerFolios({ ...guestLedger, payments: allPayments, guestKey: MUSA_KEY }).length, 1);
+});
+

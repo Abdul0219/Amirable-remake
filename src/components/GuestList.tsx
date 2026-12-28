@@ -1,5 +1,5 @@
 ﻿import React, { useState } from 'react';
-import { Users, Search, Edit2, Trash2, Plus, UserPlus, Pencil } from 'lucide-react';
+import { Users, Search, Edit2, Trash2, Plus, UserPlus, Pencil, GitMerge } from 'lucide-react';
 import { Guest } from '../types';
 import { requestConfirm } from '../lib/dialogs';
 import { useDataStore } from '../store/dataStore';
@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 import { useTableSort } from '../lib/tableSort';
 import { nextId } from '../lib/ids';
+import { findDuplicateGuestGroups, planGuestMerge } from '../lib/guests';
 import { Button, Card, Field, ModalShell } from './ui';
 
 const GUEST_SORT = {
@@ -27,7 +28,10 @@ export const GuestList: React.FC<GuestListProps> = () => {
 
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showMergeModal, setShowMergeModal] = useState(false);
+  const [mergeKeep, setMergeKeep] = useState<Record<number, number>>({});
   const [editGuest, setEditGuest] = useState<Guest | null>(null);
+  const duplicateGroups = findDuplicateGuestGroups(guests);
 
   const [firstname, setFirstname] = useState('');
   const [surname, setSurname] = useState('');
@@ -118,6 +122,24 @@ export const GuestList: React.FC<GuestListProps> = () => {
     setEditGuest(null);
   };
 
+  const handleMergeGroup = async (group: Guest[], keepId: number) => {
+    const duplicates = group.filter(g => g.id !== keepId);
+    const ok = await requestConfirm(
+      'Merge duplicate guest profiles?',
+      `${duplicates.length} duplicate profile${duplicates.length !== 1 ? 's' : ''} will be merged into the selected record. All folios will be reassigned and no financial history is removed.`,
+      { confirmLabel: 'Merge profiles', tone: 'danger' }
+    );
+    if (!ok) return;
+    const d = useDataStore.getState();
+    const { guests: merged, remap } = planGuestMerge(d.guests, keepId, duplicates.map(g => g.id));
+    d.setGuests(merged);
+    for (const folio of d.folios) {
+      if (remap[folio.guest_id] != null) d.updateFolio(folio.id, { guest_id: remap[folio.guest_id] });
+    }
+    showToast(`Merged ${duplicates.length + 1} profiles into one guest record.`, 'success');
+    if (findDuplicateGuestGroups(merged).length === 0) setShowMergeModal(false);
+  };
+
   const editModalOpen = editGuest !== null;
 
   return (
@@ -143,6 +165,12 @@ export const GuestList: React.FC<GuestListProps> = () => {
             />
           </div>
 
+          {(isAdmin || currentUser?.role === 'Manager') && duplicateGroups.length > 0 && (
+            <Button variant="secondary" onClick={() => setShowMergeModal(true)}>
+              <GitMerge className="w-4 h-4" aria-hidden="true" /> Merge Duplicates ({duplicateGroups.length})
+            </Button>
+          )}
+
           {isAdmin && (
             <Button onClick={openAdd}>
               <Plus className="w-4 h-4" aria-hidden="true" /> Add Guest
@@ -150,6 +178,55 @@ export const GuestList: React.FC<GuestListProps> = () => {
           )}
         </div>
       </div>
+
+      {/* Duplicate Guest Merge Modal */}
+      {showMergeModal && (
+        <ModalShell
+          title="Merge Duplicate Guest Profiles"
+          subtitle="Choose which profile to keep for each duplicate group"
+          icon={<GitMerge className="w-4 h-4" />}
+          onClose={() => setShowMergeModal(false)}
+        >
+          <div className="space-y-3">
+            <p className="text-xs text-[color:var(--text-secondary)]">
+              Duplicate profiles split a guest&apos;s folios and City Ledger debts. Merging reassigns every folio to the kept profile and leaves no financial record behind.
+            </p>
+            {duplicateGroups.length === 0 ? (
+              <p className="text-xs text-[color:var(--text-tertiary)]">No duplicate guest profiles remain.</p>
+            ) : duplicateGroups.map((group, idx) => {
+              const keeper = group.find(g => g.id === mergeKeep[idx]) || group[0];
+              return (
+                <div key={idx} className="rounded-lg border border-[color:var(--border-subtle)] p-3 space-y-2">
+                  <div className="text-xs font-bold text-[color:var(--text-primary)]">
+                    {group.length} profiles for {keeper.firstname} {keeper.surname}
+                  </div>
+                  <div className="space-y-1">
+                    {group.map(g => (
+                      <label key={g.id} className="flex items-center justify-between gap-2 rounded px-2 py-1 text-xs hover:bg-[color:var(--surface-hover)] cursor-pointer">
+                        <span className="flex items-center gap-2">
+                          <input type="radio" name={`keep-guest-${idx}`} checked={g.id === keeper.id}
+                            onChange={() => setMergeKeep(prev => ({ ...prev, [idx]: g.id }))} />
+                          <span className="font-semibold text-[color:var(--text-primary)]">
+                            {g.firstname} {g.surname}
+                          </span>
+                          <span className="text-[11px] text-[color:var(--text-tertiary)]">
+                            {g.phone || 'No phone'} · ID {g.guest_id}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex justify-end">
+                    <Button size="sm" variant="secondary" onClick={() => handleMergeGroup(group, keeper.id)}>
+                      Merge into {keeper.firstname} {keeper.surname}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </ModalShell>
+      )}
 
       {/* Add Modal */}
       {showAddModal && (

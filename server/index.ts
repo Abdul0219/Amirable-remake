@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { hashPassword, validatePasswordPolicy } from '../src/lib/crypto.ts';
 import { ServerDatabase } from './db.ts';
-import { createServer } from './app.ts';
+import { createServer, SCHEDULED_BACKUP_HOURS } from './app.ts';
 import { APP_VERSION, SCHEMA_VERSION } from '../src/lib/backup.ts';
 
 function arg(name: string): string | undefined {
@@ -78,6 +78,29 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
+  // Scheduled rolling SQLite backups: run once at startup if stale or absent,
+  // then hourly checks against the 6-hour rolling policy (last 5 copies kept).
+  const backupIntervalMs = SCHEDULED_BACKUP_HOURS * 60 * 60 * 1000;
+  const runScheduledBackup = () => {
+    try {
+      const files = db.listBackups();
+      const latest = files[0] ? Date.parse(files[0].modifiedAt) : 0;
+      if (!latest || Date.now() - latest >= backupIntervalMs) {
+        const filePath = db.backupDbAuto();
+        db.appendAudit({
+          ts: new Date().toISOString(), actor: 'system',
+          action: 'scheduled_backup', entity: 'backup', entityId: null, before: null, after: filePath
+        });
+        console.log(`  Scheduled backup: ${filePath}`);
+      }
+    } catch (e) {
+      console.error('Scheduled backup failed:', e);
+    }
+  };
+  runScheduledBackup();
+  const backupTimer = setInterval(runScheduledBackup, 60 * 60 * 1000);
+  backupTimer.unref?.();
+
   const server = createServer({ db, corsOrigin });
   server.listen(port, host, () => {
     console.log(`Amirable HM Server v${APP_VERSION} (schema ${SCHEMA_VERSION})`);
@@ -92,6 +115,7 @@ async function main(): Promise<void> {
   });
 
   function shutdown(): void {
+    clearInterval(backupTimer);
     server.close(() => {
       db.close();
       process.exit(0);

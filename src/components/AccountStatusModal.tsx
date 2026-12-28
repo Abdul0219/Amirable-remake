@@ -185,7 +185,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Account statement for Room ${room.room_number}`}
-      className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] flex items-center justify-center p-4 overflow-y-auto"
+      className="mobile-sheet overlay-scroll desktop-scrollbar fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] flex items-center justify-center p-4 overflow-y-auto"
       onClick={onClose}
     >
       <div

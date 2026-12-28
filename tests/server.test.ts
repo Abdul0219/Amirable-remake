@@ -122,6 +122,14 @@ describe('shared LAN server', () => {
     assert.equal(backup.status, 200);
     assert.ok(fs.existsSync(backup.json.path));
 
+    const status = await api('/api/backup/status');
+    assert.equal(status.status, 200);
+    assert.equal(status.json.enabled, true);
+    assert.equal(status.json.intervalHours, 6);
+    assert.ok(status.json.lastBackupAt);
+    assert.ok(status.json.nextBackupAt);
+    assert.ok(status.json.files.length >= 1);
+
     const download = await api('/api/backup/download');
     assert.equal(download.status, 200);
     assert.equal(download.json.format, 'amirable-hm-backup');

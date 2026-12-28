@@ -12,10 +12,16 @@ import {
   Cell,
   Legend
 } from 'recharts';
-import { BarChart, Calendar, PieChart, Coins, BedDouble, UtensilsCrossed, Wallet, Receipt } from 'lucide-react';
-import { formatCurrency, todayStr } from '../lib/storage';
-import { Card, StatTile } from './ui';
+import { BarChart, Calendar, PieChart, Coins, BedDouble, UtensilsCrossed, Wallet, Receipt, Download, FileText, Lock, PlusCircle } from 'lucide-react';
+import { exportToCSV, formatCurrency, getPaymentMethods, todayStr } from '../lib/storage';
+import { summarizeCollections, summarizeOpenShift, createShiftClosing } from '../lib/shift';
+import { isActivePayment } from '../lib/receipts';
+import { downloadReportPdf } from '../lib/statementPdf';
+import { nextId } from '../lib/ids';
+import { requestConfirm } from '../lib/dialogs';
+import { Button, Card, Field, StatTile } from './ui';
 import { useDataStore } from '../store/dataStore';
+import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 
 interface ReportsProps {
@@ -51,12 +57,127 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
   const charges = useDataStore(s => s.charges);
   const payments = useDataStore(s => s.payments);
   const rooms = useDataStore(s => s.rooms);
+  const settings = useDataStore(s => s.settings);
+  const currentUser = useAuthStore(s => s.currentUser);
+  const showToast = useUIStore(s => s.showToast);
   const theme = useUIStore(s => s.theme);
   const [palette, setPalette] = useState(readPalette);
+
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [methodFilter, setMethodFilter] = useState('all');
+  const [cashierFilter, setCashierFilter] = useState('');
+  const [countedCash, setCountedCash] = useState<number | string>('');
+  const [closeNotes, setCloseNotes] = useState('');
 
   useEffect(() => {
     setPalette(readPalette());
   }, [theme]);
+
+  const setPreset = (preset: 'today' | '7d' | 'all') => {
+    if (preset === 'all') { setFromDate(''); setToDate(''); return; }
+    const now = new Date();
+    const to = now.toISOString().slice(0, 10);
+    const from = new Date(now.getTime() - (preset === 'today' ? 0 : 6) * 86400000).toISOString().slice(0, 10);
+    setFromDate(from);
+    setToDate(to);
+  };
+
+  const filteredCharges = charges.filter(c => {
+    const date = (c.posted_at || c.date || '').slice(0, 10);
+    if (fromDate && date && date < fromDate) return false;
+    if (toDate && date && date > toDate) return false;
+    return true;
+  });
+
+  const collections = summarizeCollections(payments, {
+    from: fromDate || undefined,
+    to: toDate || undefined,
+    method: methodFilter === 'all' ? undefined : methodFilter,
+    cashier: cashierFilter || undefined
+  });
+
+  const openShift = summarizeOpenShift(payments, settings.shiftClosings);
+  const closings = (settings.shiftClosings || []).slice().sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+  const canCloseShift = currentUser?.role === 'Admin' || currentUser?.role === 'Manager';
+
+  const handleExport = (format: 'csv' | 'pdf') => {
+    const isSales = type === 'sales';
+    const rows: Array<Array<string | number>> = isSales
+      ? salesData.map(r => [r.name, r.amount, totalSales ? `${Math.round((r.amount / totalSales) * 100)}%` : '0%'])
+      : shiftData.map(r => [r.name, r.amount, totalShift ? `${Math.round((r.amount / totalShift) * 100)}%` : '0%']);
+    const title = isSales ? 'Sales & Revenue Report' : 'Shift Collections Report';
+    const subtitle = `From ${fromDate || 'start'} to ${toDate || 'today'}${methodFilter !== 'all' ? ` · ${methodFilter}` : ''}${cashierFilter ? ` · ${cashierFilter}` : ''}`;
+    if (format === 'csv') {
+      exportToCSV(`${type}-report-${todayStr()}.csv`, rows.map(r => ({ Category: r[0], Amount: r[1], Share: r[2] })));
+    } else {
+      void downloadReportPdf({
+        title, subtitle, headers: ['Category', 'Amount (₦)', 'Share'], rows,
+        settings, filename: `${type}-report-${todayStr()}.pdf`
+      });
+    }
+    showToast(`${title} exported as ${format.toUpperCase()}.`, 'success');
+  };
+
+  const handleCloseShift = async () => {
+    if (currentUser?.role !== 'Admin' && currentUser?.role !== 'Manager') {
+      showToast('Only Admins and Managers can close a cashier shift.', 'error');
+      return;
+    }
+    const ok = await requestConfirm('Close current cashier shift?',
+      'Collections since the last closing will be snapshotted and locked into the shift history.',
+      { confirmLabel: 'Close shift' });
+    if (!ok) return;
+    const closing = createShiftClosing({
+      id: nextId(),
+      payments,
+      closings: settings.shiftClosings,
+      closedBy: currentUser?.username || 'system',
+      countedCash: Number(countedCash) || 0,
+      notes: closeNotes
+    });
+    const nextClosings = [...(settings.shiftClosings || []), closing];
+    useDataStore.getState().setSettings({ ...settings, shiftClosings: nextClosings });
+    setCountedCash('');
+    setCloseNotes('');
+    showToast(`Shift closed. Total ${formatCurrency(closing.total)}, cash variance ${formatCurrency(closing.variance)}.`, 'success');
+  };
+
+  const renderFilterBar = () => (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="From" htmlFor="report-from-date">
+          <input id="report-from-date" type="date" className="ui-input !w-auto" value={fromDate} onChange={e => setFromDate(e.target.value)} />
+        </Field>
+        <Field label="To" htmlFor="report-to-date">
+          <input id="report-to-date" type="date" className="ui-input !w-auto" value={toDate} onChange={e => setToDate(e.target.value)} />
+        </Field>
+        <Field label="Payment Method" htmlFor="report-method">
+          <select id="report-method" className="ui-input !w-auto" value={methodFilter} onChange={e => setMethodFilter(e.target.value)}>
+            <option value="all">All methods</option>
+            {getPaymentMethods().map(m => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </Field>
+        <Field label="Cashier / Reference" htmlFor="report-cashier">
+          <input id="report-cashier" type="text" className="ui-input !w-44" placeholder="Optional name or ref"
+            value={cashierFilter} onChange={e => setCashierFilter(e.target.value)} />
+        </Field>
+        <div className="flex items-center gap-1 pb-0.5">
+          <Button size="sm" variant="secondary" onClick={() => setPreset('today')}>Today</Button>
+          <Button size="sm" variant="secondary" onClick={() => setPreset('7d')}>7 days</Button>
+          <Button size="sm" variant="secondary" onClick={() => setPreset('all')}>All</Button>
+        </div>
+        <div className="flex items-center gap-1 pb-0.5 ml-auto">
+          <Button size="sm" variant="secondary" onClick={() => handleExport('csv')}>
+            <Download className="w-3.5 h-3.5" /> CSV
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => handleExport('pdf')}>
+            <FileText className="w-3.5 h-3.5" /> PDF
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
 
   // Sales Breakdown
   let roomRev = 0;
@@ -66,7 +187,7 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
   let phoneRev = 0;
   let otherRev = 0;
 
-  charges.forEach(c => {
+  filteredCharges.forEach(c => {
     if (c.charge_type === 'ROOM') roomRev += c.amount;
     else if (c.charge_type === 'FOOD') foodRev += c.amount;
     else if (c.charge_type === 'LAUNDRY') laundryRev += c.amount;
@@ -86,29 +207,24 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
     { name: 'Other Charges', amount: otherRev, fill: palette.chart[5] }
   ];
 
-  // Shift Collections
-  let cashTotal = 0;
-  let posTotal = 0;
-  let transferTotal = 0;
-  let chequeTotal = 0;
+  // Shift Collections (write-offs, voids and refunds excluded)
+  const bm = collections.byMethod;
+  const cashTotal = bm.Cash || 0;
+  const posTotal = bm.POS || 0;
+  const transferTotal = bm.Transfer || 0;
+  const chequeTotal = bm.Cheque || 0;
+  const otherTotal = Object.entries(bm)
+    .filter(([m]) => !['Cash', 'POS', 'Transfer', 'Cheque'].includes(m))
+    .reduce((s, [, v]) => s + v, 0);
 
-  // Write-offs clear bad debt without collecting cash; exclude from collections.
-  payments.filter(p => p.payment_type !== 'WRITE_OFF').forEach(p => {
-    const m = (p.payment_method || '').toLowerCase();
-    if (m === 'cash') cashTotal += p.amount;
-    else if (m === 'pos') posTotal += p.amount;
-    else if (m === 'transfer') transferTotal += p.amount;
-    else if (m === 'cheque') chequeTotal += p.amount;
-    else cashTotal += p.amount;
-  });
-
-  const totalShift = cashTotal + posTotal + transferTotal + chequeTotal;
+  const totalShift = collections.total;
 
   const shiftData = [
     { name: 'Cash', amount: cashTotal },
     { name: 'POS Card', amount: posTotal },
     { name: 'Bank Transfer', amount: transferTotal },
-    { name: 'Cheque', amount: chequeTotal }
+    { name: 'Cheque', amount: chequeTotal },
+    ...(otherTotal > 0 ? [{ name: 'Other', amount: otherTotal }] : [])
   ];
 
   // Occupancy Stats
@@ -137,6 +253,8 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">Comprehensive breakdown of department revenues</p>
         </div>
+
+        {renderFilterBar()}
 
         {/* Summary Metric Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -203,9 +321,11 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
           <p className="text-xs text-gray-500 mt-0.5">Audit log of payments collected during active cashier shift</p>
         </div>
 
+        {renderFilterBar()}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <StatTile label="Total Shift Collections" value={formatCurrency(totalShift)} tone="info" icon={<Wallet className="w-4 h-4" />} />
-          <StatTile label="Total Transactions" value={payments.filter(p => p.payment_type !== 'WRITE_OFF').length} tone="success" icon={<Receipt className="w-4 h-4" />} />
+          <StatTile label="Total Transactions" value={collections.count} tone="success" icon={<Receipt className="w-4 h-4" />} />
         </div>
 
         <Card className="space-y-4">
@@ -223,7 +343,7 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
           </div>
         </Card>
 
-        <Card padded={false} className="max-h-[50vh] overflow-auto">
+        <Card padded={false} className="max-h-[45vh] overflow-auto">
           <table className="w-full text-xs text-left">
             <thead className="sticky top-0 z-10 bg-[color:var(--brand)] text-white">
               <tr>
@@ -245,6 +365,86 @@ export const Reports: React.FC<ReportsProps> = ({ type }) => {
             </tbody>
           </table>
         </Card>
+
+        {/* End Shift / Cashier Reconciliation */}
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--border-subtle)] pb-3">
+            <h3 className="text-sm font-bold text-[color:var(--text-primary)]">
+              End Shift / Cashier Reconciliation
+            </h3>
+            <span className="text-[11px] text-[color:var(--text-tertiary)]">
+              Open shift since {closings[0] ? new Date(closings[0].closedAt).toLocaleString() : 'start'} · {formatCurrency(openShift.total)}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+            {Object.entries(openShift.byMethod).map(([method, amt]) => (
+              <div key={method} className="rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--surface-subtle)] p-2.5">
+                <div className="text-[color:var(--text-tertiary)]">{method}</div>
+                <div className="font-bold tabular-nums text-[color:var(--text-primary)]">{formatCurrency(amt)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <Field label="Counted Cash in Drawer (₦)" htmlFor="shift-counted-cash">
+              <input id="shift-counted-cash" type="number" min="0" step="0.01" className="ui-input font-bold"
+                value={countedCash} onChange={e => setCountedCash(e.target.value)} placeholder="Expected cash" />
+            </Field>
+            <Field label="Cash Variance" htmlFor="shift-variance">
+              <input id="shift-variance" className="ui-input font-bold" readOnly
+                value={formatCurrency((Number(countedCash) || 0) - (openShift.byMethod.Cash || 0))} />
+            </Field>
+            <Field label="Handover Notes" htmlFor="shift-notes">
+              <input id="shift-notes" type="text" className="ui-input" value={closeNotes}
+                onChange={e => setCloseNotes(e.target.value)} placeholder="Optional notes" />
+            </Field>
+          </div>
+          <div className="flex justify-end">
+            <Button variant="primary" disabled={!canCloseShift} onClick={() => void handleCloseShift()}>
+              <PlusCircle className="w-4 h-4" /> CLOSE SHIFT &amp; RECORD HANDOVER
+            </Button>
+          </div>
+          {!canCloseShift && (
+            <p className="flex items-center gap-1.5 text-[11px] text-[color:var(--text-tertiary)]">
+              <Lock className="w-3.5 h-3.5" /> Only Admins and Managers can close a shift.
+            </p>
+          )}
+        </Card>
+
+        {closings.length > 0 && (
+          <Card padded={false}>
+            <div className="border-b border-[color:var(--border-subtle)] px-5 py-3">
+              <h3 className="text-sm font-bold text-[color:var(--text-primary)]">Shift Closing History</h3>
+            </div>
+            <div className="max-h-[32vh] overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 z-10 bg-[color:var(--surface-subtle)]">
+                  <tr>
+                    <th className="p-3">Closed At</th>
+                    <th className="p-3">Closed By</th>
+                    <th className="p-3 text-right">Total</th>
+                    <th className="p-3 text-right">Counted Cash</th>
+                    <th className="p-3 text-right">Variance</th>
+                    <th className="p-3">Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[color:var(--border-subtle)]">
+                  {closings.map(c => (
+                    <tr key={c.id}>
+                      <td className="p-3">{new Date(c.closedAt).toLocaleString()}</td>
+                      <td className="p-3 font-semibold">{c.closedBy}</td>
+                      <td className="p-3 text-right tabular-nums">{formatCurrency(c.total)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatCurrency(c.countedCash)}</td>
+                      <td className={`p-3 text-right font-bold tabular-nums ${c.variance < 0 ? 'text-[color:var(--red)]' : c.variance > 0 ? 'text-[color:var(--green)]' : ''}`}>
+                        {formatCurrency(c.variance)}
+                      </td>
+                      <td className="p-3 text-[color:var(--text-tertiary)]">{c.notes || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
       </div>
     );
   }

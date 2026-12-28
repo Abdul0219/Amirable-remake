@@ -75,15 +75,20 @@ export interface Payment {
   id: number;
   folio_id: number | null;
   company_id?: number | null;
+  /** Normalized guest full name for guest-level City Ledger receipts/credits. */
+  guest_key?: string | null;
   amount: number;
   payment_method: string;
-  payment_type: 'ADD PAYMENT' | 'REFUND' | 'DEPOSIT' | 'ADVANCE' | string;
+  payment_type: 'ADD PAYMENT' | 'REFUND' | 'DEPOSIT' | 'ADVANCE' | 'VOID' | string;
   currency?: string;
   debit_account?: string;
   credit_account?: string;
   details?: string;
   receipt_no?: string;
   confirmed_by?: string;
+  voided_at?: string;
+  void_reason?: string;
+  voided_by?: string;
   doc_date: string;
   posted_at?: string;
 }
@@ -229,12 +234,31 @@ export interface CleaningLog {
   date: string;
 }
 
+export interface ShiftClosing {
+  id: number;
+  closedAt: string;
+  closedBy: string;
+  shiftDate: string;
+  /** Snapshot of collections since the previous closing, by payment method. */
+  byMethod: Record<string, number>;
+  total: number;
+  countedCash: number;
+  variance: number;
+  notes: string;
+}
+
 export interface SystemSettings {
   hotel_name: string;
   hotel_address: string;
   hotel_phone: string;
   currency: string;
   footer_text: string;
+  /** Daily sequential receipt counters, persisted inside settings. */
+  receiptCounters?: Record<string, number>;
+  /** Immutable history of cashier shift reconciliations. */
+  shiftClosings?: ShiftClosing[];
+  /** Timestamp of the most recent server/native safety backup. */
+  lastBackupAt?: string;
 }
 
 export interface RolePermissions {

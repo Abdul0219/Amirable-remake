@@ -1,18 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Settings, Shield, UserCheck, Database, Download, Upload, Plus, Trash2, RotateCcw, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { RolePermissions } from '../types';
 import { saveJSON, saveRolePermissions, DEFAULT_PERMISSIONS_MATRIX, getNationalities, getDesignations, getDepartments, getPOSCategories, getStockCategories, getPaymentMethods, getPaymentDetails, getBillToOptions, getSexOptions, getCleaningItems, getRoles, exportToCSV, todayStr, isTauri } from '../lib/storage';
 import { requestConfirm, requestPrompt } from '../lib/dialogs';
 import { hashPassword, validatePasswordPolicy } from '../lib/crypto';
-import { validateBackup } from '../lib/backup';
+import { validateBackup, previewRestore, buildBackupSnapshot, type BackupEnvelope } from '../lib/backup';
 import { nextId } from '../lib/ids';
 import { downloadAppLog } from '../lib/logger';
-import { downloadCurrentBackup, createAutoBackupBeforeRestore, createNativeDbBackup, applyBackupSnapshot } from '../lib/backupIO';
+import {
+  downloadCurrentBackup, createAutoBackupBeforeRestore, createNativeDbBackup,
+  applyBackupSnapshot, readBackupStatus, runScheduledBackupCheck, type BackupStatus
+} from '../lib/backupIO';
+import { isServerMode } from '../lib/transport';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
-import { Card } from './ui';
+import { Card, ModalShell } from './ui';
 
 interface UtilitiesProps {
   viewMode: 'file-maintenance' | 'user-management' | 'role-settings' | 'system-settings' | 'export-data' | 'about-app' | 'about';
@@ -67,6 +71,20 @@ export const Utilities: React.FC<UtilitiesProps> = ({
   const categories = useDataStore(s => s.categories);
   const currentUser = useAuthStore(s => s.currentUser);
   const showToast = useUIStore(s => s.showToast);
+  const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
+  const [restoreCandidate, setRestoreCandidate] = useState<{
+    envelope: Partial<BackupEnvelope>;
+    snapshot: Record<string, unknown>;
+    migratedFrom: number | null;
+  } | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
+  useEffect(() => {
+    if (viewMode !== 'export-data') return;
+    let alive = true;
+    void runScheduledBackupCheck().then(s => { if (alive) setBackupStatus(s); });
+    return () => { alive = false; };
+  }, [viewMode]);
   // useShallow keeps this multi-field snapshot referentially stable; without it
   // Zustand v5's useSyncExternalStore loops with "Maximum update depth exceeded".
   const allAppData = useDataStore(useShallow(s => ({
@@ -257,30 +275,33 @@ export const Utilities: React.FC<UtilitiesProps> = ({
     showToast('Role permissions reset to defaults.', 'success');
   };
 
-  // Export versioned JSON Backup (all 19 state sections + schema metadata)
+  // Export versioned JSON Backup (all 20 state sections + schema metadata)
   const handleExportJSON = () => {
     downloadCurrentBackup();
+    const d = useDataStore.getState();
+    d.setSettings({ ...d.settings, lastBackupAt: new Date().toISOString() });
     showToast('Complete backup exported.', 'success');
   };
 
-  // On-demand native SQLite safety backup (Tauri desktop only)
+  // On-demand native SQLite / server safety backup
   const handleNativeBackup = async () => {
     try {
       const path = await createNativeDbBackup();
       if (path) showToast(`Database safety backup saved to: ${path}`, 'success');
+      setBackupStatus(await readBackupStatus());
     } catch (err) {
       showToast('Could not create database backup.', 'error');
     }
   };
 
-  // Import JSON Backup: validate first, auto-backup current data, then restore every key
+  // Import JSON Backup: validate, show an exact per-section preview, then restore atomically
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = async ev => {
+    reader.onload = ev => {
       let parsed: unknown;
       try {
         parsed = JSON.parse(ev.target?.result as string);
@@ -295,27 +316,38 @@ export const Utilities: React.FC<UtilitiesProps> = ({
         return;
       }
 
-      const confirmed = await requestConfirm(
-        'Restore this backup?',
-        'All current data on this machine will be replaced. A safety backup is created automatically before restoring.',
-        { confirmLabel: 'Restore backup', tone: 'danger' }
-      );
-      if (!confirmed) return;
-
-      try {
-        const safetyPath = await createAutoBackupBeforeRestore();
-        const count = await applyBackupSnapshot(check.snapshot);
-        const note = check.migratedFrom !== null
-          ? ` (migrated from legacy schema ${check.migratedFrom})`
-          : '';
-        const safetyNote = safetyPath ? ` Safety backup: ${safetyPath}` : '';
-        showToast(`Backup restored: ${count} sections${note}.${safetyNote}`, 'success');
-      } catch (err: any) {
-        showToast(err?.message || 'Could not restore backup.', 'error');
-      }
+      const envelope = (parsed && typeof parsed === 'object' ? parsed : {}) as Partial<BackupEnvelope>;
+      setRestoreCandidate({ envelope, snapshot: check.snapshot, migratedFrom: check.migratedFrom });
     };
     reader.readAsText(file);
   };
+
+  const confirmRestore = async () => {
+    if (!restoreCandidate) return;
+    setRestoring(true);
+    try {
+      const safetyPath = await createAutoBackupBeforeRestore();
+      const count = await applyBackupSnapshot(restoreCandidate.snapshot);
+      const note = restoreCandidate.migratedFrom !== null
+        ? ` (migrated from legacy schema ${restoreCandidate.migratedFrom})`
+        : '';
+      const safetyNote = safetyPath ? ` Safety backup: ${safetyPath}` : '';
+      setRestoreCandidate(null);
+      showToast(`Backup restored: ${count} sections${note}.${safetyNote}`, 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not restore backup.', 'error');
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const restorePreview = restoreCandidate
+    ? previewRestore(
+        buildBackupSnapshot(useDataStore.getState(), !useAuthStore.getState().isFirstRun).data,
+        restoreCandidate.snapshot,
+        restoreCandidate.envelope
+      )
+    : null;
 
   // File Maintenance List Master Data Editor
   const getMasterDataList = (table: string): string[] => {
@@ -874,13 +906,80 @@ export const Utilities: React.FC<UtilitiesProps> = ({
         <p className="text-xs text-gray-500 mt-0.5">Versioned JSON backups, CSV data exports, and system reset</p>
       </div>
 
-      <div className="bg-amber-50 border border-amber-300 rounded p-3 text-xs text-amber-900 flex items-start gap-2">
-        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-        <span>
-          <strong>Single-workstation use only.</strong> Keep the database on this PC's local drive and export daily backups to an external drive.
-          Do not copy the database to a network share, cloud-sync folder, or second computer — concurrent access will corrupt data. See <code>docs/DEPLOYMENT.md</code>.
-        </span>
-      </div>
+      {!isServerMode() && (
+        <div className="bg-amber-50 border border-amber-300 rounded p-3 text-xs text-amber-900 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            <strong>Single-workstation use only.</strong> Keep the database on this PC's local drive and export daily backups to an external drive.
+            Do not copy the database to a network share, cloud-sync folder, or second computer — concurrent access will corrupt data. See <code>docs/DEPLOYMENT.md</code>.
+          </span>
+        </div>
+      )}
+
+      {/* Scheduled / rolling backup status */}
+      <Card className="space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--border-subtle)] pb-2">
+          <h3 className="font-bold text-sm text-[color:var(--text-primary)] flex items-center gap-2">
+            <Database className="w-4 h-4 text-[color:var(--accent)]" />
+            Automatic Backup Status
+          </h3>
+          <button
+            type="button"
+            onClick={async () => setBackupStatus(await readBackupStatus())}
+            className="ui-btn-ghost !py-1 !px-2 !text-[11px]"
+          >
+            Refresh status
+          </button>
+        </div>
+        {backupStatus ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                backupStatus.scheduled
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-slate-100 text-slate-700 border-slate-200'
+              }`}>
+                {backupStatus.scheduled ? `Scheduled every ${backupStatus.intervalHours}h` : 'Manual backups only'}
+              </span>
+              {backupStatus.lastBackupAt && (
+                <span className="text-[11px] text-[color:var(--text-secondary)]">
+                  Last safety copy: {new Date(backupStatus.lastBackupAt).toLocaleString()}
+                </span>
+              )}
+              {backupStatus.nextBackupAt && (
+                <span className="text-[11px] text-[color:var(--text-tertiary)]">
+                  Next: {new Date(backupStatus.nextBackupAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+            <p className="text-[color:var(--text-secondary)]">{backupStatus.detail}</p>
+            {backupStatus.files.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11px]">
+                  <thead>
+                    <tr className="text-left text-[color:var(--text-tertiary)]">
+                      <th className="py-1 pr-3">Rolling copy</th>
+                      <th className="py-1 pr-3">Size</th>
+                      <th className="py-1">Created</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {backupStatus.files.map(f => (
+                      <tr key={f.name} className="border-t border-[color:var(--border-subtle)]">
+                        <td className="py-1 pr-3 font-mono">{f.name}</td>
+                        <td className="py-1 pr-3">{(f.size / 1024).toFixed(1)} KB</td>
+                        <td className="py-1">{new Date(f.modifiedAt).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-[color:var(--text-tertiary)]">Checking backup status…</p>
+        )}
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Full JSON Snapshot */}
@@ -899,13 +998,13 @@ export const Utilities: React.FC<UtilitiesProps> = ({
             <Download className="w-4 h-4" />
             EXPORT COMPLETE BACKUP (JSON)
           </button>
-          {isTauri() && (
+          {(isTauri() || isServerMode()) && (
             <button
               onClick={handleNativeBackup}
               className="w-full py-2 ui-btn-secondary flex items-center justify-center gap-2"
             >
               <Database className="w-4 h-4" />
-              Create Native SQLite Safety Copy
+              Create SQLite Safety Copy Now
             </button>
           )}
         </Card>
@@ -975,6 +1074,86 @@ export const Utilities: React.FC<UtilitiesProps> = ({
             </button>
           </div>
         </Card>
+      )}
+
+      {/* Restore Preview modal — shows exact per-section differences before applying */}
+      {restoreCandidate && restorePreview && (
+        <ModalShell
+          title="Restore Preview"
+          subtitle="Review what this backup will change before applying it."
+          icon={<Upload className="w-4 h-4" />}
+          onClose={() => setRestoreCandidate(null)}
+          maxWidthClass="max-w-2xl"
+          footer={
+            <>
+              <button type="button" className="ui-btn-secondary" onClick={() => setRestoreCandidate(null)} disabled={restoring}>
+                Cancel
+              </button>
+              <button type="button" className="ui-btn-danger" onClick={confirmRestore} disabled={restoring}>
+                {restoring ? 'Restoring…' : 'Create safety backup & restore'}
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-3 text-xs">
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold">
+                {restorePreview.changedCount} of {restorePreview.sections.length} sections will change
+              </span>
+              {restorePreview.appVersion && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1">Backup v{restorePreview.appVersion}</span>
+              )}
+              {restorePreview.exportedAt && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1">
+                  Exported {new Date(restorePreview.exportedAt).toLocaleString()}
+                </span>
+              )}
+              {restoreCandidate.migratedFrom !== null && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">
+                  Legacy schema {restoreCandidate.migratedFrom} — will be migrated
+                </span>
+              )}
+            </div>
+
+            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[color:var(--border-subtle)]">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-[color:var(--surface-subtle)] text-[10px] uppercase tracking-wide text-[color:var(--text-tertiary)]">
+                    <th className="px-3 py-2">Section</th>
+                    <th className="px-3 py-2">Current</th>
+                    <th className="px-3 py-2">After restore</th>
+                    <th className="px-3 py-2">Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {restorePreview.sections.map(s => (
+                    <tr key={s.key} className="border-t border-[color:var(--border-subtle)]">
+                      <td className="px-3 py-1.5 font-semibold">{s.label}</td>
+                      <td className="px-3 py-1.5 text-[color:var(--text-secondary)]">{s.current}</td>
+                      <td className="px-3 py-1.5">{s.incoming}</td>
+                      <td className="px-3 py-1.5">
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          s.status === 'same'
+                            ? 'bg-slate-100 text-slate-600 border-slate-200'
+                            : s.status === 'added'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : s.status === 'removed'
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}>
+                          {s.status === 'same' ? 'Unchanged' : s.status === 'added' ? 'Added' : s.status === 'removed' ? 'Cleared' : 'Changed'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-[color:var(--text-tertiary)]">
+              A rolling safety backup is created automatically before any data is replaced.
+            </p>
+          </div>
+        </ModalShell>
       )}
     </div>
   );

@@ -71,8 +71,11 @@ export function rebillFolio(
 
   const totalCharges = roomCharge - discountAmount + extraCharges;
 
+  // Voided receipts stay in history but never affect a balance; refunds are
+  // recorded as negative counter-entries.
   const totalPaid = folioPayments
-    .reduce((acc, p) => acc + (p.amount || 0), 0);
+    .filter(p => p.payment_type !== 'VOID' && !p.voided_at)
+    .reduce((acc, p) => acc + (p.payment_type === 'REFUND' ? -Math.abs(p.amount || 0) : (p.amount || 0)), 0);
 
   return { nights: billedNights, roomCharge, discountAmount, extraCharges, totalCharges, totalPaid, balance: totalCharges - totalPaid };
 }

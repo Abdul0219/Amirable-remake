@@ -31,6 +31,11 @@ fn backup_db_auto(state: tauri::State<Database>) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn backup_status(state: tauri::State<Database>) -> Result<String, String> {
+    serde_json::to_string(&state.list_backups()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 fn append_audit(
     state: tauri::State<Database>,
@@ -108,6 +113,21 @@ pub fn run() {
             let app_data_dir = app.path().app_data_dir().expect("failed to resolve app data dir");
             let database = Database::new(app_data_dir)
                 .expect("failed to initialize database");
+            // Scheduled rolling backup on startup if none exists or the latest is older than 6 hours.
+            let needs_backup = {
+                let files = database.list_backups();
+                match files.first().and_then(|f| f["modifiedAt"].as_str()) {
+                    Some(ts) => chrono::DateTime::parse_from_rfc3339(ts)
+                        .map(|dt| chrono::Utc::now().signed_duration_since(dt).num_hours() >= 6)
+                        .unwrap_or(true),
+                    None => true
+                }
+            };
+            if needs_backup {
+                if let Err(e) = database.backup_db_auto() {
+                    eprintln!("Scheduled startup backup failed: {}", e);
+                }
+            }
             app.manage(database);
             Ok(())
         })
@@ -117,6 +137,7 @@ pub fn run() {
             clear_state,
             backup_db,
             backup_db_auto,
+            backup_status,
             append_audit,
             read_audit,
             add_to_calendar,

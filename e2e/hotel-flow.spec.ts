@@ -111,8 +111,10 @@ test('backup exports a versioned full snapshot and restore round-trips through t
   const modifiedPath = path.join(path.dirname(exportPath!), 'modified-backup.json');
   fs.writeFileSync(modifiedPath, JSON.stringify(backup));
   await page.locator('input[type="file"]').setInputFiles(modifiedPath);
-  await expect(page.getByText('Restore this backup?')).toBeVisible();
-  await page.getByRole('button', { name: 'Restore backup' }).click();
+  await expect(page.getByText('Restore Preview')).toBeVisible();
+  await expect(page.getByText(/sections will change/)).toBeVisible();
+  await expect(page.getByText('Hotel settings').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Create safety backup & restore' }).click();
   await expect(page.getByText(/Backup restored: 19 sections/)).toBeVisible({ timeout: 15_000 });
 
   // The header banner renders settings.hotel_name live from the store
@@ -476,6 +478,63 @@ test('company City Ledger allocates receipts FIFO and holds surplus as credit', 
   expect(credits.reduce((s: number, p: any) => s + p.amount, 0)).toBe(6000);
 
   await openCityLedger(page);
+  await expect(page.getByText('No outstanding city ledger entries.')).toBeVisible();
+});
+
+test('guest City Ledger groups multiple rooms and allocates one payment across all of them', async ({ page }) => {
+  test.setTimeout(150_000);
+  await completeSetup(page);
+
+  // Same guest name in two different rooms (including a duplicate guest record)
+  await checkInAndLeaveUnpaid(page, 'Rm 103', 'Musa', 'Bello');
+  await checkInAndLeaveUnpaid(page, 'Rm 105', 'MUSA', 'BELLO');
+
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]'));
+  expect(before).toHaveLength(2);
+  const sorted = [...before].sort((a: any, b: any) =>
+    (a.arrival_date || '').localeCompare(b.arrival_date || '') || Number(a.folio_number) - Number(b.folio_number));
+  const total = Math.round(sorted.reduce((s: number, f: any) => s + f.balance, 0) * 100) / 100;
+  const firstPayment = Math.round(total * 0.75 * 100) / 100;
+  const remaining = Math.round((total - firstPayment) * 100) / 100;
+
+  await openCityLedger(page);
+  await expect(page.getByRole('heading', { name: 'Guest Accounts' })).toBeVisible();
+  const guestRow = page.getByRole('row', { name: /musa bello/i }).first();
+  await expect(guestRow).toContainText('103');
+  await expect(guestRow).toContainText('105');
+  await expect(guestRow).toContainText('2');
+  await expect(guestRow).toContainText(`₦${total.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`);
+
+  // One payment smaller than the combined debt flows oldest-first across both rooms
+  await page.locator('#guestreceipt-select-guest').selectOption('musa bello');
+  await page.locator('#guestreceipt-amount').fill(String(firstPayment));
+  await expect(page.getByText(/Auto-allocation preview/)).toBeVisible();
+  await page.getByRole('button', { name: /RECORD GUEST PAYMENT/ }).click();
+
+  await expect.poll(async () => page.evaluate(({ firstId, secondId, expected }) => {
+    const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');
+    return folios.length === 2
+      && folios.every((f: any) => f.balance >= 0)
+      && folios.find((f: any) => f.id === firstId)?.balance === 0
+      && folios.find((f: any) => f.id === secondId)?.balance === expected;
+  }, { firstId: sorted[0].id, secondId: sorted[1].id, expected: remaining })).toBe(true);
+
+  const allocated = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('AmirableHM_paymentsLog') || '[]')
+      .filter((p: any) => p.guest_key === 'musa bello' && p.folio_id != null));
+  expect(allocated).toHaveLength(2);
+  expect(allocated.reduce((s: number, p: any) => s + p.amount, 0)).toBe(firstPayment);
+  expect(allocated.some((p: any) => p.folio_id === sorted[0].id && p.amount === sorted[0].balance)).toBe(true);
+
+  // Pay the remaining balance plus a surplus, which is held as guest on-account credit
+  await page.locator('#guestreceipt-amount').fill(String(remaining + 20000));
+  await page.getByRole('button', { name: /RECORD GUEST PAYMENT/ }).click();
+
+  await expect.poll(async () => page.evaluate(() => {
+    const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');
+    return folios.every((f: any) => f.balance === 0);
+  })).toBe(true);
+  await expect(page.getByRole('row', { name: /musa bello/i }).first()).toContainText('₦20,000.00');
   await expect(page.getByText('No outstanding city ledger entries.')).toBeVisible();
 });
 

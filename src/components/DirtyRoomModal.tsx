@@ -48,7 +48,7 @@ export const DirtyRoomModal: React.FC<DirtyRoomModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Housekeeping confirmation for Room ${room.room_number}`}
-      className="overlay-scroll desktop-scrollbar fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] flex items-center justify-center p-4"
+      className="mobile-sheet overlay-scroll desktop-scrollbar fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-[1000] flex items-center justify-center p-4"
     >
       <div className="modal-modern bg-[color:var(--surface)] rounded-[var(--radius-xl)] shadow-[var(--shadow-modal)] max-w-lg w-full border border-[color:var(--border-subtle)] overflow-hidden text-xs text-[color:var(--text-primary)]">
         {/* Corporate Header */}

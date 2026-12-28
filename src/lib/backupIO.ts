@@ -7,7 +7,106 @@ import { useAuthStore } from '../store/authStore';
 import { buildBackupSnapshot, type BackupEnvelope } from './backup';
 import { invokeNative, replaceAllState, isTauri, todayStr } from './storage';
 import { migrateLegacyPasswords } from './crypto';
-import { isServerMode, serverCreateBackup } from './transport';
+import { isServerMode, serverCreateBackup, serverFetch } from './transport';
+
+export interface BackupFileInfo {
+  name: string;
+  size: number;
+  modifiedAt: string;
+}
+
+export interface BackupStatus {
+  mode: 'server' | 'tauri' | 'browser';
+  scheduled: boolean;
+  intervalHours: number;
+  lastBackupAt: string | null;
+  nextBackupAt: string | null;
+  files: BackupFileInfo[];
+  path: string | null;
+  detail: string;
+}
+
+const SCHEDULE_HOURS = 6;
+const SCHEDULE_CHECK_KEY = 'AmirableHM_lastScheduledBackupCheck';
+
+function intervalMs(hours: number): number { return hours * 60 * 60 * 1000; }
+
+/** Read automatic rolling backup status from the server, Tauri SQLite, or browser. */
+export async function readBackupStatus(): Promise<BackupStatus> {
+  if (isServerMode()) {
+    try {
+      const r = await serverFetch<{
+        enabled: boolean; intervalHours: number; lastBackupAt: string | null;
+        nextBackupAt: string | null; files: BackupFileInfo[]; path: string | null;
+      }>('/api/backup/status');
+      return {
+        mode: 'server',
+        scheduled: !!r.enabled,
+        intervalHours: r.intervalHours || SCHEDULE_HOURS,
+        lastBackupAt: r.lastBackupAt,
+        nextBackupAt: r.nextBackupAt,
+        files: r.files || [],
+        path: r.path,
+        detail: 'Shared server creates rolling SQLite safety copies every 6 hours (last 5 kept).'
+      };
+    } catch {
+      return {
+        mode: 'server', scheduled: true, intervalHours: SCHEDULE_HOURS,
+        lastBackupAt: null, nextBackupAt: null, files: [], path: null,
+        detail: 'Could not read server backup status. Admin permission is required.'
+      };
+    }
+  }
+  if (isTauri()) {
+    try {
+      const raw = await invokeNative<string>('backup_status');
+      const files = JSON.parse(raw || '[]') as BackupFileInfo[];
+      const last = files[0]?.modifiedAt || null;
+      return {
+        mode: 'tauri',
+        scheduled: true,
+        intervalHours: SCHEDULE_HOURS,
+        lastBackupAt: last,
+        nextBackupAt: last ? new Date(Date.parse(last) + intervalMs(SCHEDULE_HOURS)).toISOString() : null,
+        files,
+        path: files[0] ? files[0].name : null,
+        detail: 'Desktop creates rolling SQLite safety copies every 6 hours and before every restore (last 5 kept).'
+      };
+    } catch {
+      return {
+        mode: 'tauri', scheduled: true, intervalHours: SCHEDULE_HOURS,
+        lastBackupAt: null, nextBackupAt: null, files: [], path: null,
+        detail: 'Could not read the local backup folder status.'
+      };
+    }
+  }
+  const last = useDataStore.getState().settings?.lastBackupAt || null;
+  return {
+    mode: 'browser',
+    scheduled: false,
+    intervalHours: 0,
+    lastBackupAt: last,
+    nextBackupAt: null,
+    files: [],
+    path: null,
+    detail: 'Browser mode has no scheduled backups. Export a JSON backup regularly; a safety snapshot is kept before each restore.'
+  };
+}
+
+/** Desktop-only scheduled check: create a rolling copy when none exists in 6 hours. */
+export async function runScheduledBackupCheck(): Promise<BackupStatus> {
+  const status = await readBackupStatus();
+  if (!isTauri()) return status;
+  const checkedAt = Number(localStorage.getItem(SCHEDULE_CHECK_KEY) || '0');
+  if (Date.now() - checkedAt < intervalMs(1)) return status;
+  localStorage.setItem(SCHEDULE_CHECK_KEY, String(Date.now()));
+  const stale = !status.lastBackupAt || Date.now() - Date.parse(status.lastBackupAt) >= intervalMs(SCHEDULE_HOURS);
+  if (stale) {
+    try { await createNativeDbBackup(); } catch { /* keep previous status */ }
+    return readBackupStatus();
+  }
+  return status;
+}
 
 let restoring = false;
 let restoreGeneration = 0;

@@ -10,6 +10,7 @@ import { APP_VERSION, SCHEMA_VERSION } from '../src/lib/backup.ts';
 import { ServerDatabase } from './db.ts';
 import { isAdmin, issueToken, login, verifyToken, type Session } from './auth.ts';
 
+export const SCHEDULED_BACKUP_HOURS = 6;
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
@@ -320,6 +321,26 @@ async function route({ req, res, url, body, session, db, appVersion }: RequestCo
       action: 'backup_db', entity: 'backup', entityId: null, before: null, after: filePath
     });
     send(res, 200, { path: filePath }, headers);
+    return;
+  }
+
+  if (p === '/api/backup/status' && method === 'GET') {
+    if (!isAdmin(session.role)) {
+      send(res, 403, { error: 'Admin permission required.' }, headers);
+      return;
+    }
+    const files = db.listBackups();
+    const last = files[0] || null;
+    const intervalMs = SCHEDULED_BACKUP_HOURS * 60 * 60 * 1000;
+    const lastMs = last ? Date.parse(last.modifiedAt) : 0;
+    send(res, 200, {
+      enabled: true,
+      intervalHours: SCHEDULED_BACKUP_HOURS,
+      lastBackupAt: last?.modifiedAt ?? null,
+      nextBackupAt: new Date(lastMs ? lastMs + intervalMs : Date.now()).toISOString(),
+      files: files.slice(0, 5),
+      path: last ? path.join(db.dataDir, 'backups', last.name) : null
+    }, headers);
     return;
   }
 

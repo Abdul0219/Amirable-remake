@@ -19,7 +19,7 @@ export type AuditDelta = Omit<AuditEntry, 'actor'>;
 
 /** Collections whose record-level changes are financially or operationally significant. */
 export const AUDIT_COLLECTIONS = [
-  'folios', 'charges', 'payments', 'transactions', 'users',
+  'folios', 'guests', 'charges', 'payments', 'transactions', 'users',
   'employees', 'payrollRecords', 'categories', 'accounts',
   'reservations', 'rooms', 'companies', 'nightAuditRuns'
 ] as const;

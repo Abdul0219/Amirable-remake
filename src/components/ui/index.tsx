@@ -123,7 +123,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   return (
     <div
       ref={overlayRef}
-      className="overlay-scroll desktop-scrollbar fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] p-4"
+      className="mobile-sheet overlay-scroll desktop-scrollbar fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] p-4"
       role="presentation"
     >
       <div

@@ -8,14 +8,19 @@ import {
   Room, RoomCategory, Guest, Folio, FolioCharge, Payment,
   MenuItem, Reservation, User, Company, SystemSettings, PayrollRecord
 } from './types';
-import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, runSilently, seedSaveQueue, todayStr, formatCurrency, rebillFolio } from './lib/storage';
+import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, runSilently, seedSaveQueue, todayStr, formatCurrency, rebillFolio, flushPendingSync } from './lib/storage';
 import { isServerMode, getServerToken, clearServerToken, ServerAuthError } from './lib/transport';
 import { addBillToCalendar } from './lib/calendar';
 import { migrateLegacyPasswords } from './lib/crypto';
 import { IDLE_TIMEOUT_MS, hasPermission } from './lib/auth';
 import { nextId } from './lib/ids';
-import { buildLedgerIndexes, folioOutstanding, getCompanyCredit, planReceiptAllocation } from './lib/cityLedger';
+import {
+  buildLedgerIndexes, folioOutstanding, getCompanyCredit, getGuestCredit,
+  normalizeGuestKey, planGuestReceiptAllocation, planReceiptAllocation
+} from './lib/cityLedger';
 import { runNightAudit as computeNightAudit, reverseNightAudit, latestPostedRun } from './lib/nightAudit';
+import { nextReceiptNumber, voidPayment, buildRefundPayment } from './lib/receipts';
+import { createShiftClosing } from './lib/shift';
 import { isRestoreInProgress, getRestoreGeneration } from './lib/backupIO';
 import { diffAudit } from './lib/audit';
 import { dispatchAudit } from './lib/auditIO';
@@ -50,6 +55,8 @@ const Utilities = lazy(() => import('./components/Utilities').then(m => ({ defau
 const SchemaView = lazy(() => import('./components/SchemaView').then(m => ({ default: m.SchemaView })));
 const AddChargeModal = lazy(() => import('./components/AddChargeModal').then(m => ({ default: m.AddChargeModal })));
 const EditGuestModal = lazy(() => import('./components/EditGuestModal').then(m => ({ default: m.EditGuestModal })));
+const Receipts = lazy(() => import('./components/Receipts').then(m => ({ default: m.Receipts })));
+const AuditTrail = lazy(() => import('./components/AuditTrail').then(m => ({ default: m.AuditTrail })));
 
 const persistKeys: [string, () => any][] = [
   ['settings', () => useDataStore.getState().settings],
@@ -134,6 +141,14 @@ export default function App() {
     return false;
   };
 
+  /** Issue the next daily sequential receipt number and persist the counter. */
+  const issueReceiptNo = (prefix = 'RCPT'): string => {
+    const st = useDataStore.getState();
+    const { number, counters } = nextReceiptNumber(st.settings.receiptCounters, todayStr(), prefix);
+    st.setSettings({ ...st.settings, receiptCounters: counters });
+    return number;
+  };
+
   // Persistence + audit: coalesce bursts of synchronous store updates into ONE
   // full-state save and ONE audit diff. Bulk operations (e.g. City Ledger
   // write-off of dozens of folios) otherwise trigger N × 21 localStorage writes
@@ -180,6 +195,22 @@ export default function App() {
     });
     return () => { clearTimeout(armTimer); unsub(); };
   }, []);
+
+  // Server-mode offline queue: replay pending edits on sign-in, when the
+  // browser/network reports reconnect, and periodically while offline.
+  useEffect(() => {
+    if (!isAuthenticated || !isServerMode()) return;
+    void flushPendingSync();
+    const onOnline = () => { void flushPendingSync(); };
+    window.addEventListener('online', onOnline);
+    const timer = window.setInterval(() => {
+      if (useSyncStore.getState().pendingActions > 0) void flushPendingSync();
+    }, 15000);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated]);
 
   // Apply theme on <html> so all scoped CSS variables take effect
   useEffect(() => {
@@ -391,6 +422,7 @@ export default function App() {
           amount: applied,
           payment_method: 'Account Credit',
           payment_type: 'ADD PAYMENT',
+          receipt_no: issueReceiptNo('CRDT'),
           details: `Company on-account credit applied: ${company?.name || ''}`,
           doc_date: date,
           posted_at: date
@@ -398,6 +430,34 @@ export default function App() {
         const fresh = useDataStore.getState();
         const rebill = rebillFolio(newFolio, fresh.charges, fresh.payments, date);
         fresh.updateFolio(newFolio.id, { balance: Math.max(0, rebill.balance) });
+      }
+    }
+
+    // Apply any unallocated guest receipt credit to a returning guest's new folio.
+    const guestKey = normalizeGuestKey(payload.guestData.firstname, payload.guestData.surname);
+    if (guestKey) {
+      const fresh = useDataStore.getState();
+      const folioNow = fresh.folios.find(f => f.id === newFolio.id) || newFolio;
+      const credit = getGuestCredit(guestKey, fresh.payments);
+      const applied = Math.min(credit, Math.max(0, folioNow.balance));
+      if (applied > 0) {
+        const date = todayStr();
+        fresh.addPayment({
+          id: nextId(),
+          folio_id: newFolio.id,
+          company_id: companyId,
+          guest_key: guestKey,
+          amount: applied,
+          payment_method: 'Account Credit',
+          payment_type: 'ADD PAYMENT',
+          receipt_no: issueReceiptNo('CRDT'),
+          details: `Guest on-account credit applied: ${payload.guestData.firstname} ${payload.guestData.surname}`,
+          doc_date: date,
+          posted_at: date
+        });
+        const latest = useDataStore.getState();
+        const rebill = rebillFolio(folioNow, latest.charges, latest.payments, date);
+        latest.updateFolio(newFolio.id, { balance: Math.max(0, rebill.balance) });
       }
     }
 
@@ -417,9 +477,11 @@ export default function App() {
       d.addPayment({
         id: nextId(),
         folio_id: folio.id,
+        company_id: folio.company_id ?? null,
         amount: collectingAmt,
         payment_method: paymentMethod,
         payment_type: 'ADD PAYMENT',
+        receipt_no: issueReceiptNo('RCPT'),
         currency,
         confirmed_by: confirmedBy,
         details: notes || 'Checkout Settlement',
@@ -466,9 +528,11 @@ export default function App() {
     d.addPayment({
       id: nextId(),
       folio_id: folio.id,
+      company_id: folio.company_id ?? null,
       amount: collectingAmt,
       payment_method: paymentMethod || 'Cash',
       payment_type: 'SETTLE BILL (NO CHECKOUT)',
+      receipt_no: issueReceiptNo('RCPT'),
       currency: currency || 'NAIRA',
       confirmed_by: confirmedBy || currentUser?.fullname || 'FrontDesk',
       details: notes || 'Mid-stay bill settlement',
@@ -619,7 +683,7 @@ export default function App() {
 
       <Header />
 
-      <main className="desktop-scrollbar flex-1 overflow-auto pb-12">
+      <main className="desktop-scrollbar flex-1 overflow-auto pb-20 md:pb-12">
         {!pageAllowed ? (
           <div className="p-6 max-w-2xl mx-auto">
             <div className="bg-white rounded-lg border border-[color:var(--border-beige)] shadow-sm p-8 text-center space-y-4">
@@ -692,6 +756,9 @@ export default function App() {
           />
         )}
 
+        {currentPage === 'receipts' && <Receipts />}
+        {currentPage === 'audit-trail' && <AuditTrail />}
+
         {(currentPage === 'company-payments' || currentPage === 'city-ledger') && (
           <CompanyPayments
             viewMode={currentPage as 'company-payments' | 'city-ledger'}
@@ -733,16 +800,23 @@ export default function App() {
                 companyName = d.companies.find(c => c.id === companyId)?.name || companyName;
               }
 
-              const ref = p.reference || `CORP-${date}-${nextId()}`;
+              const isGuestReceipt = !!p.guestKey;
+              const ref = p.reference || `${isGuestReceipt ? 'GUEST' : 'CORP'}-${date}-${nextId()}`;
+              const receiptNo = issueReceiptNo(isGuestReceipt ? 'GUEST' : 'CORP');
+              const accountLabel = isGuestReceipt
+                ? `Guest Payment: ${p.guestName || 'Guest'}`
+                : `Corporate Payment: ${companyName || 'City Ledger'}`;
               const postPayment = (folioId: number | null, amount: number, note: string) => {
                 d.addPayment({
                   id: nextId(),
                   folio_id: folioId,
-                  company_id: companyId,
+                  company_id: isGuestReceipt ? null : companyId,
+                  guest_key: isGuestReceipt ? p.guestKey : undefined,
                   amount,
                   payment_method: p.method,
                   payment_type: 'ADD PAYMENT',
-                  details: `Corporate Payment: ${companyName || 'City Ledger'} Ref #${ref}${note}`,
+                  receipt_no: receiptNo,
+                  details: `${accountLabel} Ref #${ref}${note}`,
                   doc_date: date,
                   posted_at: date
                 });
@@ -750,7 +824,31 @@ export default function App() {
 
               const touched = new Set<number>();
               let credited = 0;
-              if (p.folioId) {
+              if (isGuestReceipt && p.autoAllocate !== false) {
+                const state = useDataStore.getState();
+                const plan = planGuestReceiptAllocation({
+                  guestKey: p.guestKey!,
+                  amount: p.amount,
+                  priorityFolioId: p.folioId ?? null,
+                  folios: state.folios,
+                  charges: state.charges,
+                  payments: state.payments,
+                  guests: state.guests,
+                  throughDate: date
+                });
+                if (plan.allocations.length === 0) {
+                  showToast('No outstanding folios for this guest. Receipt held as on-account credit.', 'success');
+                }
+                for (const a of plan.allocations) {
+                  const folio = state.folios.find(f => f.id === a.folioId);
+                  postPayment(a.folioId, a.amount, ` (allocated to Folio #${folio?.folio_number || a.folioNumber})`);
+                  touched.add(a.folioId);
+                }
+                if (plan.unallocated > 0) {
+                  postPayment(null, plan.unallocated, ' (on-account credit)');
+                }
+                credited = p.amount;
+              } else if (p.folioId) {
                 postPayment(p.folioId, p.amount, '');
                 touched.add(p.folioId);
                 credited = p.amount;
@@ -795,7 +893,7 @@ export default function App() {
               }
 
               if (credited > 0) {
-                showToast(`Corporate payment of ${formatCurrency(credited)} recorded.`, 'success');
+                showToast(`${isGuestReceipt ? 'Guest' : 'Corporate'} payment of ${formatCurrency(credited)} recorded.`, 'success');
               }
             }}
             onBulkClearCityLedger={(req) => {
@@ -833,6 +931,7 @@ export default function App() {
                   amount: outstanding,
                   payment_method: isWriteOff ? 'Write Off' : req.method,
                   payment_type: isWriteOff ? 'WRITE_OFF' : 'ADD PAYMENT',
+                  receipt_no: isWriteOff ? undefined : ref,
                   details: `${isWriteOff ? 'City Ledger write-off' : 'Bulk City Ledger clearance'} (${companyName})${req.notes ? ` — ${req.notes}` : ''} Ref #${ref}`,
                   doc_date: date,
                   posted_at: date
@@ -1081,7 +1180,7 @@ export default function App() {
         {(() => {
           const KNOWN_PAGES = [
             'whitney-board', 'checkout-page', 'guest-list', 'guest-checks',
-            'company-payments', 'city-ledger', 'room-transfer-page',
+            'company-payments', 'city-ledger', 'receipts', 'audit-trail', 'room-transfer-page',
             'sales-report', 'shift-report', 'occupancy', 'room-data',
             'new-reservation', 'reservation-list', 'night-audit',
             'chart-accounts', 'journal-entries', 'pos', 'menu-items',

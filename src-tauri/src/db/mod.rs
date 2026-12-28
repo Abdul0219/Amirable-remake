@@ -218,6 +218,35 @@ impl Database {
         Ok(dest_str)
     }
 
+    /// Inspect <app_data_dir>/backups for scheduled-backup status.
+    pub fn list_backups(&self) -> Vec<serde_json::Value> {
+        let backups_dir = self.app_data_dir.join("backups");
+        let Ok(entries) = std::fs::read_dir(&backups_dir) else {
+            return Vec::new();
+        };
+        let mut files: Vec<serde_json::Value> = entries
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                name.starts_with("amirable_") && name.ends_with(".db")
+            })
+            .filter_map(|e| {
+                let meta = e.metadata().ok()?;
+                let modified = meta.modified().ok()?
+                    .duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+                let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(modified as i64, 0)?;
+                Some(serde_json::json!({
+                    "name": e.file_name().to_string_lossy().to_string(),
+                    "size": meta.len(),
+                    "modifiedAt": dt.to_rfc3339()
+                }))
+            })
+            .collect();
+        files.sort_by(|a, b| b["modifiedAt"].as_str().cmp(&a["modifiedAt"].as_str()));
+        files.truncate(5);
+        files
+    }
+
     /// Append an immutable audit entry.
     #[allow(clippy::too_many_arguments)]
     pub fn append_audit(

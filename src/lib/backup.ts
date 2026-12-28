@@ -220,3 +220,108 @@ export function validateBackup(raw: unknown): ValidationResult {
     migratedFrom: version < SCHEMA_VERSION ? version : null
   };
 }
+
+export interface RestoreSectionDiff {
+  key: BackupKey;
+  label: string;
+  current: string;
+  incoming: string;
+  status: 'same' | 'changed' | 'added' | 'removed';
+}
+
+export interface RestorePreview {
+  appVersion: string | null;
+  exportedAt: string | null;
+  schemaVersion: number | null;
+  sections: RestoreSectionDiff[];
+  changedCount: number;
+}
+
+const SECTION_LABELS: Record<BackupKey, string> = {
+  settings: 'Hotel settings',
+  categories: 'Room categories',
+  rooms: 'Rooms',
+  guests: 'Guests',
+  folios: 'Folios',
+  folioCharges: 'Folio charges',
+  paymentsLog: 'Payments',
+  companies: 'Company accounts',
+  chartAccounts: 'Chart of accounts',
+  reservations: 'Reservations',
+  menuItems: 'POS menu items',
+  stockItems: 'Stock items',
+  stockMovements: 'Stock movements',
+  employees: 'Employees',
+  payrollRecords: 'Payroll records',
+  users: 'Users',
+  journalEntries: 'Journal entries',
+  nightAuditRuns: 'Night audit runs',
+  rolePermissions: 'Role permissions',
+  firstRunCompleted: 'Setup completed'
+};
+
+/** Human-readable summary of one state section for the restore preview. */
+export function summarizeSection(key: BackupKey, value: unknown): string {
+  if (value === undefined || value === null) return 'Not present';
+  if (Array.isArray(value)) {
+    const n = value.length;
+    const noun = SECTION_LABELS[key].toLowerCase();
+    if (key === 'rooms') {
+      const occupied = value.filter(r => (r as any)?.status === 'OCCUPIED').length;
+      return `${n} ${noun} (${occupied} occupied)`;
+    }
+    if (key === 'folioCharges' || key === 'paymentsLog') {
+      const total = value.reduce((s, row) => s + (Number((row as any)?.amount) || 0), 0);
+      return `${n} ${noun} (total ${Math.round(total).toLocaleString()})`;
+    }
+    return `${n} ${noun}`;
+  }
+  if (key === 'settings' && isPlainObject(value)) {
+    return typeof value.hotel_name === 'string' && value.hotel_name
+      ? value.hotel_name
+      : `${Object.keys(value).length} settings`;
+  }
+  if (key === 'rolePermissions' && isPlainObject(value)) {
+    return `${Object.keys(value).length} roles`;
+  }
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return isPlainObject(value) ? `${Object.keys(value).length} entries` : String(value);
+}
+
+/**
+ * Compare a validated backup snapshot against current state so the user can
+ * see exactly which sections will change before any data is overwritten.
+ */
+export function previewRestore(
+  current: Record<string, unknown>,
+  snapshot: Record<string, unknown>,
+  envelope?: Partial<BackupEnvelope>
+): RestorePreview {
+  const sections: RestoreSectionDiff[] = [];
+  for (const key of BACKUP_KEYS) {
+    const hasCurrent = current[key] !== undefined;
+    const hasIncoming = snapshot[key] !== undefined;
+    if (!hasCurrent && !hasIncoming) continue;
+    const status: RestoreSectionDiff['status'] = !hasCurrent
+      ? 'added'
+      : !hasIncoming
+        ? 'removed'
+        : JSON.stringify(current[key]) === JSON.stringify(snapshot[key])
+          ? 'same'
+          : 'changed';
+    sections.push({
+      key,
+      label: SECTION_LABELS[key],
+      current: summarizeSection(key, current[key]),
+      incoming: summarizeSection(key, snapshot[key]),
+      status
+    });
+  }
+  return {
+    appVersion: envelope?.appVersion ?? null,
+    exportedAt: envelope?.exportedAt ?? null,
+    schemaVersion: envelope?.schemaVersion ?? null,
+    sections,
+    changedCount: sections.filter(s => s.status !== 'same').length
+  };
+}

@@ -6,6 +6,85 @@ import {
   isServerMode, fetchServerState, saveServerState, serverFetch,
   serverCreateBackup, serverRestoreBackup, getServerToken
 } from './transport.ts';
+import {
+  clearPendingActions, loadPendingActions,
+  queueOfflineSave, type PendingSyncAction
+} from './offlineQueue.ts';
+
+let flushingPending = false;
+
+function publishPendingState(actions: PendingSyncAction[]): void {
+  const sync = useSyncStore.getState();
+  sync.setPendingSync(
+    actions.length,
+    actions.length ? actions[actions.length - 1].queuedAt : null,
+    actions.length ? Array.from(new Set(actions.flatMap(a => a.keys))) : []
+  );
+  if (actions.length > 0) sync.setPendingConflict(null);
+}
+
+/**
+ * Replay queued offline edits onto the shared server in order.
+ * Refuses to overwrite a newer revision from another device unless `force`
+ * is explicitly chosen by the user in the conflict banner.
+ */
+export async function flushPendingSync(options: { force?: boolean } = {}): Promise<{
+  ok: boolean;
+  conflict: boolean;
+  count: number;
+}> {
+  if (!isServerMode() || !getServerToken()) return { ok: true, conflict: false, count: 0 };
+  if (flushingPending) return { ok: false, conflict: false, count: loadPendingActions().length };
+  const actions = loadPendingActions();
+  publishPendingState(actions);
+  if (actions.length === 0) return { ok: true, conflict: false, count: 0 };
+
+  flushingPending = true;
+  try {
+    const { data, revision } = await fetchServerState();
+    const baseRevision = actions[0].baseRevision;
+    if (revision !== baseRevision && !options.force) {
+      const conflict = {
+        serverRevision: revision,
+        message: `Another device saved revision ${revision} while this device had ${actions.length} offline change(s) based on revision ${baseRevision}.`
+      };
+      useSyncStore.getState().setPendingConflict(conflict);
+      useSyncStore.getState().markSaveError(conflict.message);
+      return { ok: false, conflict: true, count: actions.length };
+    }
+
+    let cumulative: Record<string, unknown> = { ...data };
+    let rev = revision;
+    for (const action of actions) {
+      cumulative = { ...cumulative, ...action.patch };
+      rev = await saveServerState(cumulative, rev);
+    }
+    clearPendingActions();
+    publishPendingState([]);
+    _saveQueue.seed(cumulative as Record<string, any>);
+    useSyncStore.getState().markSaved(Date.now());
+    useSyncStore.getState().markSynced(Date.now());
+    useSyncStore.getState().clearSaveError();
+    return { ok: true, conflict: false, count: actions.length };
+  } catch (e) {
+    const message = (e as Error)?.message || 'Server unreachable';
+    useSyncStore.getState().markSaveError(
+      `Offline changes are queued on this device (${actions.length}) and will sync when the server is reachable. ${message}`
+    );
+    return { ok: false, conflict: false, count: loadPendingActions().length };
+  } finally {
+    flushingPending = false;
+  }
+}
+
+/** Discard local offline edits and adopt the authoritative server state. */
+export async function discardPendingSync(): Promise<void> {
+  clearPendingActions();
+  publishPendingState([]);
+  useSyncStore.getState().setPendingConflict(null);
+  useSyncStore.getState().clearSaveError();
+  await loadAllFromBackend();
+}
 
 const STORAGE_PREFIX = 'AmirableHM_';
 let hydrating = false;
@@ -73,6 +152,7 @@ export async function loadAllFromBackend(): Promise<Record<string, any> | null> 
     try {
       const { data } = await fetchServerState();
       _saveQueue.seed(data);
+      publishPendingState(loadPendingActions());
       useSyncStore.getState().setBackendMode('server');
       useSyncStore.getState().setHydrated(true);
       return data;
@@ -102,11 +182,17 @@ export async function loadAllFromBackend(): Promise<Record<string, any> | null> 
   }
 }
 
-/** Queue a save to the server or Tauri SQLite backend with debounce + retry backoff. */
+/** Queue a save to the offline sync queue (server mode) or Tauri SQLite backend. */
 function queueSave(key: string, data: any): void {
   if (hydrating) return;
   if (!isServerMode() && !isTauri()) return;
   if (!useSyncStore.getState().hydrated) return;
+  if (isServerMode()) {
+    const actions = queueOfflineSave(key, data);
+    publishPendingState(actions);
+    void flushPendingSync();
+    return;
+  }
   _saveQueue.enqueue(key, data);
 }
 
@@ -131,6 +217,9 @@ export async function replaceAllState(full: Record<string, unknown>): Promise<vo
       exportedAt: new Date().toISOString(),
       data: full
     });
+    clearPendingActions();
+    publishPendingState([]);
+    useSyncStore.getState().setPendingConflict(null);
     _saveQueue.seed(full as Record<string, any>);
     return;
   }
@@ -141,8 +230,12 @@ export async function replaceAllState(full: Record<string, unknown>): Promise<vo
   }
 }
 
-/** Manually retry a failed SQLite save flush (used by the header save-error banner). */
+/** Manually retry a failed server sync or SQLite save flush. */
 export async function retryPendingSave(): Promise<boolean> {
+  if (isServerMode()) {
+    const result = await flushPendingSync();
+    return result.ok;
+  }
   if (!isTauri()) return true;
   useSyncStore.getState().clearSaveError();
   const ok = await _saveQueue.flush();
@@ -271,7 +364,7 @@ export const DEFAULT_PERMISSIONS_MATRIX: RolePermissions = {
   Admin: [
     'whitney-board', 'checkout-page', 'guest-list', 'guest-checks', 'company-payments', 'account-status',
     'room-transfer-page', 'sales-report', 'shift-report', 'occupancy', 'room-data', 'new-reservation',
-    'reservation-list', 'night-audit', 'chart-accounts', 'journal-entries', 'city-ledger', 'employees',
+    'reservation-list', 'night-audit', 'chart-accounts', 'journal-entries', 'city-ledger', 'receipts', 'audit-trail', 'employees',
     'process-payroll', 'pos', 'menu-items', 'stock-items', 'stock-movement', 'file-maintenance',
     'user-management', 'transfer-void-guest', 'transfer-void-group', 'room-rebate', 'debit-credit-notes',
     'system-settings', 'role-settings', 'export-data', 'about-app'
@@ -279,18 +372,18 @@ export const DEFAULT_PERMISSIONS_MATRIX: RolePermissions = {
   Manager: [
     'whitney-board', 'checkout-page', 'guest-list', 'guest-checks', 'company-payments', 'account-status',
     'room-transfer-page', 'sales-report', 'shift-report', 'occupancy', 'room-data', 'new-reservation',
-    'reservation-list', 'night-audit', 'city-ledger', 'employees', 'pos', 'stock-items', 'stock-movement',
+    'reservation-list', 'night-audit', 'city-ledger', 'receipts', 'employees', 'pos', 'stock-items', 'stock-movement',
     'file-maintenance', 'transfer-void-guest', 'transfer-void-group', 'room-rebate', 'debit-credit-notes',
     'export-data', 'about-app'
   ],
   'Front Desk': [
     'whitney-board', 'checkout-page', 'guest-list', 'guest-checks', 'company-payments', 'account-status',
     'room-transfer-page', 'sales-report', 'shift-report', 'occupancy', 'room-data', 'new-reservation',
-    'reservation-list', 'pos', 'about-app'
+    'reservation-list', 'receipts', 'pos', 'about-app'
   ],
   Accountant: [
     'sales-report', 'shift-report', 'occupancy', 'guest-checks', 'company-payments', 'account-status',
-    'chart-accounts', 'journal-entries', 'city-ledger', 'process-payroll', 'export-data', 'about-app'
+    'chart-accounts', 'journal-entries', 'city-ledger', 'receipts', 'process-payroll', 'export-data', 'about-app'
   ]
 };
 

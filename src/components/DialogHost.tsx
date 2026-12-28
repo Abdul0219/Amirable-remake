@@ -46,7 +46,7 @@ export const DialogHost: React.FC = () => {
   return (
     <div
       ref={overlayRef}
-      className="overlay-scroll desktop-scrollbar fixed inset-0 z-[3000] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] p-4"
+      className="mobile-sheet overlay-scroll desktop-scrollbar fixed inset-0 z-[3000] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] p-4"
       role="presentation"
       onMouseDown={event => {
         if (event.target === event.currentTarget) close(request.kind === 'confirm' ? false : null);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UserPlus, Banknote, FileCheck, Building2, UserCog, Users, BarChart, Calendar, LogOut, BedDouble, PieChart, LayoutGrid, Shield, KeyRound, Palette } from 'lucide-react';
+import { UserPlus, Banknote, FileCheck, Building2, UserCog, Users, BarChart, Calendar, LogOut, BedDouble, PieChart, LayoutGrid, Shield, KeyRound, Palette, Menu, X } from 'lucide-react';
 import { useDataStore } from '../store/dataStore';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
@@ -7,7 +7,7 @@ import { useSyncStore } from '../store/syncStore';
 import { useDialogStore } from '../store/dialogStore';
 import { requestConfirm } from '../lib/dialogs';
 import { hasPermission as checkPermission } from '../lib/auth';
-import { retryPendingSave } from '../lib/storage';
+import { retryPendingSave, flushPendingSync, discardPendingSync } from '../lib/storage';
 import { downloadCurrentBackup } from '../lib/backupIO';
 
 // Global shortcuts advertised in the Process menu. Maps Ctrl+<key> to a page action.
@@ -47,6 +47,8 @@ export const Header: React.FC<HeaderProps> = () => {
   const [activeMenu, setActiveMenu] = useState<number | null>(null);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [saveHelpOpen, setSaveHelpOpen] = useState(false);
+  const [syncHelpOpen, setSyncHelpOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const menubarRef = useRef<HTMLDivElement>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
 
@@ -67,6 +69,8 @@ export const Header: React.FC<HeaderProps> = () => {
         setActiveMenu(null);
         setThemeMenuOpen(false);
         setSaveHelpOpen(false);
+        setSyncHelpOpen(false);
+        setMobileNavOpen(false);
         return;
       }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return;
@@ -100,6 +104,10 @@ export const Header: React.FC<HeaderProps> = () => {
   const backendMode = useSyncStore(s => s.backendMode);
   const lastSavedAt = useSyncStore(s => s.lastSavedAt);
   const saveError = useSyncStore(s => s.saveError);
+  const pendingActions = useSyncStore(s => s.pendingActions);
+  const pendingSince = useSyncStore(s => s.pendingSince);
+  const pendingKeys = useSyncStore(s => s.pendingKeys);
+  const pendingConflict = useSyncStore(s => s.pendingConflict);
 
   const lastSavedLabel = lastSavedAt
     ? new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -154,7 +162,8 @@ export const Header: React.FC<HeaderProps> = () => {
         { label: 'Chart of Accounts', action: 'chart-accounts' },
         { label: 'Journal Entries', action: 'journal-entries' },
         { sep: true },
-        { label: 'City Ledger', action: 'city-ledger' }
+        { label: 'City Ledger', action: 'city-ledger' },
+        { label: 'Receipts & Void / Refund', action: 'receipts' }
       ]
     },
     {
@@ -184,6 +193,7 @@ export const Header: React.FC<HeaderProps> = () => {
         { label: 'File Maintenance (Master Data)', action: 'file-maintenance' },
         { label: 'User Management', action: 'user-management' },
         { label: 'Role Settings', action: 'role-settings' },
+        { label: 'Audit Trail', action: 'audit-trail' },
         { label: 'Transfer or Void Guest Check', action: 'transfer-void-guest' },
         { label: 'Transfer or Void Group Trans.', action: 'transfer-void-group' },
         { sep: true },
@@ -220,8 +230,17 @@ export const Header: React.FC<HeaderProps> = () => {
   return (
     <header className="flex flex-col select-none bg-[color:var(--header-bg)] text-white border-b border-white/10">
       {/* Top Bar — brand, live status, user controls */}
-      <div className="flex items-center justify-between px-4 py-1.5 bg-[color:var(--chrome-bg)] min-h-[46px]">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center justify-between px-3 md:px-4 py-1.5 bg-[color:var(--chrome-bg)] min-h-[46px]">
+        <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={mobileNavOpen}
+            className="md:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--chrome-chip-border)] bg-[color:var(--chrome-chip-bg)] text-[color:var(--chrome-chip-fg)]"
+          >
+            <Menu className="w-4 h-4" aria-hidden="true" />
+          </button>
           <img
             src="/logo.jpg"
             alt="Amirable Hotel & Hospitality Logo"
@@ -241,7 +260,101 @@ export const Header: React.FC<HeaderProps> = () => {
             {stats.occupied}/{stats.total} occupied · {stats.occupancyRate}%
           </span>
 
-          {saveError ? (
+          {(pendingActions > 0 || pendingConflict) && (
+            <div className="relative ml-1">
+              <button
+                type="button"
+                role="status"
+                aria-expanded={syncHelpOpen}
+                onClick={() => { setSyncHelpOpen(o => !o); setSaveHelpOpen(false); }}
+                title={pendingConflict?.message || 'Offline changes waiting to sync'}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  pendingConflict
+                    ? 'border-rose-400/40 bg-rose-950/70 text-rose-200'
+                    : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                }`}
+              >
+                <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${pendingConflict ? 'bg-rose-400' : 'bg-amber-400'}`} />
+                {pendingConflict ? 'Sync conflict' : `Pending sync${pendingActions ? ` (${pendingActions})` : ''}`}
+              </button>
+              {syncHelpOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Offline sync status"
+                  className="absolute top-full left-0 mt-2 z-[120] w-[min(22rem,calc(100vw-2rem))] rounded-[var(--radius-md)] border border-amber-300 bg-[color:var(--popover-bg)] text-[color:var(--popover-fg)] p-3.5 shadow-[var(--shadow-popover)] space-y-2"
+                >
+                  <p className="text-xs font-semibold">
+                    {pendingConflict ? 'Sync conflict detected' : `${pendingActions} offline change(s) queued`}
+                  </p>
+                  <p className="text-xs text-[color:var(--popover-muted)]">
+                    {pendingConflict
+                      ? pendingConflict.message
+                      : 'Your edits are safely stored on this device and will sync automatically when the server is reachable.'}
+                  </p>
+                  {pendingSince && (
+                    <p className="text-[11px] text-[color:var(--popover-muted)]">
+                      Latest edit: {new Date(pendingSince).toLocaleString()} · Sections: {pendingKeys.join(', ')}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const r = await flushPendingSync();
+                        if (r.ok) {
+                          setSyncHelpOpen(false);
+                          useUIStore.getState().showToast(`${r.count} offline change(s) synced.`, 'success');
+                        }
+                      }}
+                      className="flex-1 rounded-[var(--radius-sm)] bg-[color:var(--brand)] px-2 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--brand-dark)]"
+                    >
+                      Sync now
+                    </button>
+                    {pendingConflict && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const r = await flushPendingSync({ force: true });
+                            if (r.ok) {
+                              setSyncHelpOpen(false);
+                              useUIStore.getState().showToast('Your offline changes were applied to the server.', 'success');
+                            }
+                          }}
+                          className="flex-1 rounded-[var(--radius-sm)] border border-amber-400 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-900"
+                        >
+                          Keep my changes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await discardPendingSync();
+                            setSyncHelpOpen(false);
+                            useUIStore.getState().showToast('Loaded the latest server data.', 'info');
+                          }}
+                          className="flex-1 rounded-[var(--radius-sm)] border border-[color:var(--popover-border)] px-2 py-1.5 text-xs font-semibold hover:bg-[color:var(--popover-hover)]"
+                        >
+                          Use server data
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadCurrentBackup('AmirableHM_EmergencyBackup');
+                        useUIStore.getState().showToast('Emergency JSON backup downloaded.', 'success');
+                      }}
+                      className="rounded-[var(--radius-sm)] border border-[color:var(--popover-border)] px-2 py-1.5 text-xs font-semibold hover:bg-[color:var(--popover-hover)]"
+                    >
+                      Export backup
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(saveError && !(pendingActions > 0 || pendingConflict)) ? (
             <div className="relative ml-1">
               <button
                 type="button"
@@ -258,7 +371,7 @@ export const Header: React.FC<HeaderProps> = () => {
                 <div
                   role="dialog"
                   aria-label="Save error recovery"
-                  className="absolute top-full left-0 mt-2 z-[120] w-80 rounded-[var(--radius-md)] border border-rose-300 bg-[color:var(--popover-bg)] text-[color:var(--popover-fg)] p-3.5 shadow-[var(--shadow-popover)] space-y-2"
+                  className="absolute top-full left-0 mt-2 z-[120] w-[min(20rem,calc(100vw-2rem))] rounded-[var(--radius-md)] border border-rose-300 bg-[color:var(--popover-bg)] text-[color:var(--popover-fg)] p-3.5 shadow-[var(--shadow-popover)] space-y-2"
                 >
                   <p className="text-xs font-semibold text-rose-700">{saveError}</p>
                   <p className="text-xs text-[color:var(--popover-muted)]">
@@ -292,7 +405,7 @@ export const Header: React.FC<HeaderProps> = () => {
                 </div>
               )}
             </div>
-          ) : (
+          ) : !(pendingActions > 0 || pendingConflict) && (
             <span
               role="status"
               aria-live="polite"
@@ -300,7 +413,7 @@ export const Header: React.FC<HeaderProps> = () => {
               className="hidden md:inline-flex items-center gap-1.5 ml-1 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300"
             >
               <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              {`${backendMode === 'tauri' ? 'SQLite' : 'Local'}${lastSavedLabel ? ` · Saved ${lastSavedLabel}` : ' · Not saved yet'}`}
+              {`${backendMode === 'server' ? 'Server' : backendMode === 'tauri' ? 'SQLite' : 'Local'}${lastSavedLabel ? ` · Saved ${lastSavedLabel}` : ' · Not saved yet'}`}
             </span>
           )}
         </div>
@@ -312,9 +425,9 @@ export const Header: React.FC<HeaderProps> = () => {
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[color:var(--accent)]/25 text-[color:var(--chrome-link)]">
                 <Shield className="w-3 h-3" aria-hidden="true" />
               </span>
-              <span className="text-[11px]">
+                <span className="text-[11px]">
                 <strong className="font-semibold">{currentUser.username}</strong>
-                <span className="text-[color:var(--chrome-icon-muted)]"> · {currentUser.role}</span>
+                <span className="hidden sm:inline text-[color:var(--chrome-icon-muted)]"> · {currentUser.role}</span>
               </span>
             </div>
           )}
@@ -387,7 +500,7 @@ export const Header: React.FC<HeaderProps> = () => {
         ref={menubarRef}
         role="menubar"
         aria-label="Main navigation"
-        className="bg-[color:var(--menu-bg)] border-b border-white/10 flex items-stretch px-2 text-[11px] relative z-50 min-h-[30px]"
+        className="hidden md:flex bg-[color:var(--menu-bg)] border-b border-white/10 items-stretch px-2 text-[11px] relative z-50 min-h-[30px]"
       >
         {MENUS.map((menu, idx) => {
           const visibleItems = menu.items.filter(
@@ -491,7 +604,7 @@ export const Header: React.FC<HeaderProps> = () => {
       </div>
 
       {/* Toolbar — soft elevated quick actions */}
-      <div className="bg-[color:var(--toolbar-bg)] border-b border-[color:var(--border-beige)] px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto">
+      <div className="hidden sm:flex bg-[color:var(--toolbar-bg)] border-b border-[color:var(--border-beige)] px-2 py-1.5 items-center gap-1.5 overflow-x-auto">
         {TOOLBAR.map(tool => {
           if (!hasPermission(tool.page)) return null;
           const IconComponent = tool.icon;
@@ -520,6 +633,128 @@ export const Header: React.FC<HeaderProps> = () => {
           );
         })}
       </div>
+
+      {/* Phone: fixed bottom quick-navigation bar */}
+      <nav
+        aria-label="Quick navigation"
+        className="mobile-nav-safe fixed bottom-0 inset-x-0 z-[60] md:hidden flex items-stretch border-t border-white/10 bg-[color:var(--chrome-bg)] text-[color:var(--chrome-chip-muted)] shadow-[0_-4px_16px_rgba(15,23,42,0.18)]"
+      >
+        {([
+          { label: 'Whitney', page: 'whitney-board', Icon: LayoutGrid },
+          { label: 'Check Out', page: 'checkout-page', Icon: LogOut },
+          { label: 'Folios', page: 'guest-checks', Icon: FileCheck },
+          { label: 'City Ledger', page: 'city-ledger', Icon: Building2 },
+          { label: 'Menu', page: '__menu__', Icon: Menu }
+        ] as const).map(item => {
+          const Icon = item.Icon;
+          const active = currentPage === item.page;
+          return (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                if (item.page === '__menu__') setMobileNavOpen(true);
+                else {
+                  setActiveMenu(null);
+                  setCurrentPage(item.page);
+                }
+              }}
+              className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold ${
+                active ? 'text-[color:var(--chrome-link)]' : 'hover:text-white'
+              }`}
+            >
+              <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Phone: full navigation bottom-sheet drawer */}
+      {mobileNavOpen && (
+        <div
+          className="mobile-sheet overlay-scroll fixed inset-0 z-[1500] flex items-end bg-slate-950/55 backdrop-blur-[2px] md:hidden"
+          onClick={() => setMobileNavOpen(false)}
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="w-full max-h-[90dvh] overflow-y-auto rounded-t-[var(--radius-xl)] bg-[color:var(--surface)] text-[color:var(--text-primary)] shadow-[var(--shadow-modal)]"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[color:var(--border-subtle)] bg-[color:var(--surface)] px-4 py-3">
+              <h2 className="text-sm font-bold">Navigation</h2>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Close navigation menu"
+                className="rounded-[var(--radius-sm)] p-1.5 text-[color:var(--text-tertiary)] hover:bg-[color:var(--surface-hover)]"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="px-4 py-3 space-y-4">
+              <div>
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[color:var(--text-tertiary)]">Quick actions</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {TOOLBAR.filter(tool => hasPermission(tool.page)).map(tool => {
+                    const Icon = tool.icon;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => { setMobileNavOpen(false); setCurrentPage(tool.page); }}
+                        className={`flex flex-col items-center gap-1 rounded-[var(--radius-md)] border px-2 py-2.5 text-[11px] font-semibold ${
+                          currentPage === tool.page
+                            ? 'border-[color:var(--toolbar-active-border)] bg-[color:var(--toolbar-active-bg)] text-[color:var(--toolbar-active-fg)]'
+                            : 'border-[color:var(--border-subtle)] bg-[color:var(--surface-subtle)]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" aria-hidden="true" />
+                        {tool.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {MENUS.map((menu, idx) => {
+                const visible = menu.items.filter(item =>
+                  item.sep || ['logout', 'change-password', 'about-app'].includes(item.action || '') ||
+                  !item.action || hasPermission(item.action)
+                );
+                if (visible.length === 0) return null;
+                return (
+                  <div key={idx}>
+                    <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[color:var(--text-tertiary)]">{menu.label}</div>
+                    <div className="divide-y divide-[color:var(--border-subtle)] rounded-[var(--radius-md)] border border-[color:var(--border-subtle)]">
+                      {visible.map((item, itemIdx) => item.sep ? null : (
+                        <button
+                          key={itemIdx}
+                          type="button"
+                          onClick={() => {
+                            setMobileNavOpen(false);
+                            if (item.action === 'logout') handleLogout();
+                            else if (item.action === 'change-password') setShowChangePassPrompt(true);
+                            else if (item.action) setCurrentPage(item.action);
+                          }}
+                          className="flex w-full items-center justify-between px-3 py-2.5 text-left text-xs hover:bg-[color:var(--surface-hover)]"
+                        >
+                          <span>{item.label}</span>
+                          {item.shortcut && <span className="font-mono text-[10px] text-[color:var(--text-tertiary)]">{item.shortcut}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };
