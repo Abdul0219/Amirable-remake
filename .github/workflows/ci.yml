@@ -56,10 +56,22 @@ jobs:
         working-directory: src-tauri
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+
+      # tauri-build validates bundle.resources paths at compile time, so the
+      # shared-server sidecar and portable node.exe must be staged first.
+      - run: npm ci
+        working-directory: .
+      - name: Stage bundled shared server runtime
+        run: node scripts/stage-server-runtime.mjs
+        working-directory: .
 
       # tauri-build validates webviewInstallMode.path at compile time, so the
       # fixed WebView2 v109 runtime must be present before cargo check/test.
