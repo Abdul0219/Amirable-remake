@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { LogOut, Plus, Trash2, CheckCircle2, Building, DollarSign, FileText } from 'lucide-react';
-import { formatCurrency, getPaymentMethods, rebillFolio, todayStr } from '../lib/storage';
+import { discountLabel, formatCurrency, getPaymentMethods, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
 import { Card } from './ui';
@@ -61,6 +61,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const roomChargesTotal = rebill ? rebill.roomCharge : 0;
   const actualNights = rebill ? rebill.nights : (activeFolio?.nights || 0);
   const discountAmt = rebill ? rebill.discountAmount : 0;
+  const discountText = activeFolio && discountAmt > 0 ? `Discount Applied (${discountLabel(activeFolio)})` : '';
   const extraChargesTotal = rebill ? rebill.extraCharges : 0;
 
   const grandTotal = rebill ? rebill.totalCharges : 0;
@@ -303,7 +304,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               </div>
               {discountAmt > 0 && (
                 <div className="flex justify-between text-[color:var(--green)]">
-                  <span>Discount Applied ({activeFolio.discount_pct || 0}%):</span>
+                  <span>{discountText}:</span>
                   <span>-{formatCurrency(discountAmt)}</span>
                 </div>
               )}

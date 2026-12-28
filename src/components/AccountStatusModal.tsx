@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { X, Printer, Download, FileText } from 'lucide-react';
 import { Room } from '../types';
-import { formatCurrency, rebillFolio, todayStr } from '../lib/storage';
+import { discountLabel, formatCurrency, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useModalA11y } from '../lib/useModalA11y';
 
@@ -31,6 +31,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
   const roomChargeTotal = rebill ? rebill.roomCharge : 0;
   const actualNights = rebill ? rebill.nights : (folio?.nights || 0);
   const discountAmt = rebill ? rebill.discountAmount : 0;
+  const discountText = discountAmt > 0 ? discountLabel(folio) : '';
   const extraChargesTotal = rebill ? rebill.extraCharges : 0;
   const totalCharges = rebill ? rebill.totalCharges : 0;
   const totalPayments = rebill ? rebill.totalPaid : 0;
@@ -106,7 +107,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
               <td style="border: 1px solid #cccccc; padding: 6px 8px;">ROOM</td>
               <td style="border: 1px solid #cccccc; padding: 6px 8px; text-align: right;">${formatCurrency(roomChargeTotal)}</td>
             </tr>
-            ${discountAmt > 0 ? `<tr><td style="border: 1px solid #cccccc; padding: 6px 8px;">${folio.arrival_date}</td><td style="border: 1px solid #cccccc; padding: 6px 8px;">Discount (${folio.discount_pct || 0}%)</td><td style="border: 1px solid #cccccc; padding: 6px 8px;">DISCOUNT</td><td style="border: 1px solid #cccccc; padding: 6px 8px; text-align: right; color: #15803d;">-${formatCurrency(discountAmt)}</td></tr>` : ''}
+            ${discountAmt > 0 ? `<tr><td style="border: 1px solid #cccccc; padding: 6px 8px;">${folio.arrival_date}</td><td style="border: 1px solid #cccccc; padding: 6px 8px;">Discount (${discountText})</td><td style="border: 1px solid #cccccc; padding: 6px 8px;">DISCOUNT</td><td style="border: 1px solid #cccccc; padding: 6px 8px; text-align: right; color: #15803d;">-${formatCurrency(discountAmt)}</td></tr>` : ''}
             ${charges.map(c => `<tr><td style="border: 1px solid #cccccc; padding: 6px 8px;">${c.date || folio.arrival_date}</td><td style="border: 1px solid #cccccc; padding: 6px 8px;">${c.description}</td><td style="border: 1px solid #cccccc; padding: 6px 8px;">${c.charge_type}</td><td style="border: 1px solid #cccccc; padding: 6px 8px; text-align: right;">${formatCurrency(c.amount)}</td></tr>`).join('')}
           </tbody>
           <tfoot>
@@ -263,7 +264,7 @@ export const AccountStatusModal: React.FC<AccountStatusModalProps> = ({
                 {discountAmt > 0 && (
                   <tr>
                     <td className="border border-gray-300 p-2">{folio.arrival_date}</td>
-                    <td className="border border-gray-300 p-2">Discount ({folio.discount_pct || 0}%)</td>
+                    <td className="border border-gray-300 p-2">Discount ({discountText})</td>
                     <td className="border border-gray-300 p-2">DISCOUNT</td>
                     <td className="border border-gray-300 p-2 text-right text-[color:var(--green)]">-{formatCurrency(discountAmt)}</td>
                   </tr>

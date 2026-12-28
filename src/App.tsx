@@ -8,7 +8,7 @@ import {
   Room, RoomCategory, Guest, Folio, FolioCharge, Payment,
   MenuItem, Reservation, User, Company, SystemSettings, PayrollRecord
 } from './types';
-import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, runSilently, seedSaveQueue, todayStr, formatCurrency, rebillFolio, flushPendingSync } from './lib/storage';
+import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, runSilently, seedSaveQueue, todayStr, formatCurrency, rebillFolio, buildCheckInDiscount, flushPendingSync } from './lib/storage';
 import { isServerMode, getServerToken, clearServerToken, ServerAuthError } from './lib/transport';
 import { addBillToCalendar } from './lib/calendar';
 import { migrateLegacyPasswords } from './lib/crypto';
@@ -383,8 +383,15 @@ export default function App() {
 
     const baseCharge = selectedRoom.rate * payload.folioData.nights;
     const isCompFolio = !!payload.folioData.isComp;
-    const discAmount = isCompFolio ? baseCharge : (payload.folioData.discountAmount || 0);
-    const discPct = isCompFolio ? 100 : (baseCharge > 0 ? Math.round(discAmount / baseCharge * 100) : 0);
+    // A fixed naira discount must never be turned into a rounded whole percent:
+    // rebillFolio() prefers discount_pct when it is non-zero, so a rounded
+    // percentage would silently replace the amount the front desk typed.
+    const discount = buildCheckInDiscount(
+      payload.folioData.discountAmount || 0,
+      baseCharge,
+      payload.folioData.discountMode === 'percent' ? 'percent' : 'amount',
+      isCompFolio
+    );
     const companyId = payload.folioData.companyId ?? null;
     const company = companyId ? d.companies.find(c => c.id === companyId) : null;
     const newFolio: Folio = {
@@ -396,16 +403,22 @@ export default function App() {
       departure_date: payload.folioData.departureDate,
       nights: payload.folioData.nights,
       rate_per_night: selectedRoom.rate,
-      discount_pct: discPct,
-      discount_amount: discAmount,
+      discount_pct: discount.discount_pct,
+      discount_amount: discount.discount_amount,
       bill_to: company?.name || payload.folioData.billTo,
       company_id: companyId,
       notification: payload.folioData.notification,
       bill_comment: payload.folioData.billComment,
-      balance: Number(payload.folioData.payableVal),
+      balance: 0,
       status: 'ACTIVE',
       created_at: new Date().toISOString()
     };
+
+    // Seed the stored balance from the same calculation the rest of the app
+    // reads (rebillFolio), never from the form input. This guarantees the
+    // folio opens showing exactly what was billed.
+    const startRebill = rebillFolio(newFolio, d.charges, d.payments, todayStr());
+    newFolio.balance = Math.max(0, startRebill.balance);
 
     d.addFolio(newFolio);
 
@@ -714,9 +727,18 @@ export default function App() {
             if (!requirePermission('checkout-page')) return;
             const d = useDataStore.getState();
             d.addCharge({ id: nextId(), ...chg });
-            const targetFolio = d.folios.find(f => f.id === chg.folio_id);
+            // Re-derive the stored balance from the rebill engine; adjusting by
+            // hand drifts from what the folio screens compute.
+            const fresh = useDataStore.getState();
+            const targetFolio = fresh.folios.find(f => f.id === chg.folio_id);
             if (targetFolio) {
-              d.updateFolio(targetFolio.id, { balance: (targetFolio.balance || 0) + Number(chg.amount || 0) });
+              const rebill = rebillFolio(
+                targetFolio,
+                fresh.charges.filter(c => c.folio_id === targetFolio.id),
+                fresh.payments.filter(p => p.folio_id === targetFolio.id),
+                todayStr()
+              );
+              fresh.updateFolio(targetFolio.id, { balance: Math.max(0, rebill.balance) });
             }
             showToast('Charge added to folio.', 'success');
 
@@ -730,7 +752,22 @@ export default function App() {
           }}
             onRemoveCharge={(cid) => {
               if (!requirePermission('checkout-page')) return;
-              useDataStore.getState().removeCharge(cid);
+              const d = useDataStore.getState();
+              const removed = d.charges.find(c => c.id === cid);
+              d.removeCharge(cid);
+              if (removed) {
+                const fresh = useDataStore.getState();
+                const folio = fresh.folios.find(f => f.id === removed.folio_id);
+                if (folio) {
+                  const rebill = rebillFolio(
+                    folio,
+                    fresh.charges.filter(c => c.folio_id === folio.id),
+                    fresh.payments.filter(p => p.folio_id === folio.id),
+                    todayStr()
+                  );
+                  fresh.updateFolio(folio.id, { balance: Math.max(0, rebill.balance) });
+                }
+              }
               showToast('Charge removed.', 'info');
             }}
             onSettleCheckout={handleSettleCheckout}
@@ -1296,7 +1333,16 @@ export default function App() {
                 charge_type: chargeType,
                 posted_at: todayStr()
               });
-              d.updateFolio(folio.id, { balance: (folio.balance || 0) + amount });
+              // Recompute from the rebill engine rather than adding to the
+              // stored balance so the two can never drift apart.
+              const fresh = useDataStore.getState();
+              const rebill = rebillFolio(
+                folio,
+                fresh.charges.filter(c => c.folio_id === folio.id),
+                fresh.payments.filter(p => p.folio_id === folio.id),
+                todayStr()
+              );
+              fresh.updateFolio(folio.id, { balance: Math.max(0, rebill.balance) });
               showToast('Bill charge added to guest folio.', 'success');
 
               const guestName = guest ? `${guest.firstname} ${guest.surname}` : 'Guest';

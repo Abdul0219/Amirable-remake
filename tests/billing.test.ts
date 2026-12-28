@@ -4,6 +4,8 @@ import {
   calcNightsBetween,
   rebillFolio,
   calcFolioBalance,
+  buildCheckInDiscount,
+  discountLabel,
   formatCurrency
 } from '../src/lib/billing.ts';
 import type { Folio, FolioCharge, Payment } from '../src/types.ts';
@@ -116,4 +118,68 @@ test('formatCurrency formats naira and handles invalid input', () => {
   assert.equal(formatCurrency(1234.5), '₦1,234.50');
   assert.equal(formatCurrency(0), '₦0.00');
   assert.equal(formatCurrency(NaN), '₦0.00');
+});
+
+test('rebillFolio uses the exact fixed amount when both fields are stored', () => {
+  // Legacy check-in rows wrote a rounded percent alongside the typed amount.
+  // The percent must win, but as a percentage — and a clean one.
+  const legacy = makeFolio({ discount_pct: 33, discount_amount: 50000 });
+  const result = rebillFolio(legacy, [], [], '2026-01-03');
+  assert.equal(result.nights, 2);
+  assert.equal(result.roomCharge, 60000);
+  assert.equal(result.discountAmount, 19800);
+  assert.equal(result.balance, 40200);
+});
+
+test('rebillFolio caps a discount at the accommodation charge', () => {
+  const overDiscounted = makeFolio({ discount_amount: 999999 });
+  const result = rebillFolio(overDiscounted, [], [], '2026-01-03');
+  assert.equal(result.roomCharge, 60000);
+  assert.equal(result.discountAmount, 60000);
+  assert.equal(result.totalCharges, 0);
+  assert.equal(result.balance, 0);
+});
+
+test('a fixed discount is never rounded into a percentage', () => {
+  const stored = buildCheckInDiscount(50000, 150000);
+  assert.deepEqual(stored, { discount_pct: 0, discount_amount: 50000 });
+
+  const folio = makeFolio({ rate_per_night: 50000, nights: 3, ...stored });
+  const result = rebillFolio(folio, [], [], '2026-01-04');
+  assert.equal(result.roomCharge, 150000);
+  assert.equal(result.discountAmount, 50000);
+  assert.equal(result.balance, 100000);
+});
+
+test('buildCheckInDiscount keeps a clean percentage exact', () => {
+  const stored = buildCheckInDiscount(10, 150000, 'percent');
+  assert.equal(stored.discount_pct, 10);
+  assert.equal(stored.discount_amount, 15000);
+
+  const folio = makeFolio({ rate_per_night: 50000, nights: 3, ...stored });
+  const result = rebillFolio(folio, [], [], '2026-01-04');
+  assert.equal(result.discountAmount, 15000);
+  assert.equal(result.balance, 135000);
+});
+
+test('buildCheckInDiscount treats a complimentary stay as 100%', () => {
+  assert.deepEqual(buildCheckInDiscount(0, 150000, 'amount', true), {
+    discount_pct: 100,
+    discount_amount: 150000
+  });
+});
+
+test('buildCheckInDiscount clamps the amount to the base charge', () => {
+  assert.deepEqual(buildCheckInDiscount(200000, 150000), {
+    discount_pct: 0,
+    discount_amount: 150000
+  });
+});
+
+test('discountLabel describes percent and fixed discounts honestly', () => {
+  assert.equal(discountLabel(makeFolio({ discount_pct: 10 })), '10%');
+  assert.equal(discountLabel(makeFolio({ discount_pct: 100 })), '100%');
+  assert.equal(discountLabel(makeFolio({ discount_pct: 12.5 })), '12.5%');
+  assert.equal(discountLabel(makeFolio({ discount_pct: 0, discount_amount: 25000 })), '₦25,000.00');
+  assert.equal(discountLabel(makeFolio({ discount_pct: 0, discount_amount: 0 })), '');
 });

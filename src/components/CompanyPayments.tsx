@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, CheckCircle2, DollarSign, FileText, Receipt, User, Users, X } from 'lucide-react';
 import type { Company, Folio, FolioCharge, Guest, Payment } from '../types';
-import { formatCurrency, getPaymentMethods, todayStr } from '../lib/storage';
+import { formatCurrency, getPaymentMethods, rebillFolio, todayStr } from '../lib/storage';
 import {
   agingBucket,
   buildLedgerIndexes,
@@ -533,19 +533,18 @@ export const CompanyPayments: React.FC<CompanyPaymentsProps> = ({
     const entries = allLedgerFolios.filter(e => guestKeyForFolio(e.folio, guestById) === guestKey);
     const roomById = new Map(rooms.map(r => [r.id, r.room_number]));
     const rows: StatementFolioRow[] = entries.map(({ folio, outstanding }) => {
-      const fCharges = (indexes.chargesByFolio.get(folio.id) || [])
-        .filter(c => c.charge_type !== 'ROOM')
-        .reduce((s, c) => s + (c.amount || 0), 0);
-      const fPayments = (indexes.paymentsByFolio.get(folio.id) || [])
-        .reduce((s, p) => s + (p.payment_type === 'REFUND' ? -Math.abs(p.amount || 0) : (p.amount || 0)), 0);
+      // Use the same rebill engine the folio screens read, so a printed
+      // statement can never show a different total than the folio itself.
+      const statementRebill = rebillFolio(folio, charges, payments, todayStr());
+      const round2 = (n: number) => Math.round(n * 100) / 100;
       return {
         folioNumber: folio.folio_number,
         room: folio.room_id != null ? roomById.get(folio.room_id) || '-' : '-',
         arrival: folio.arrival_date,
         departure: folio.departure_date || '-',
-        charges: Math.round((fCharges + Math.max(0, (folio.rate_per_night || 0) * (folio.nights || 1) - (folio.discount_amount || 0))) * 100) / 100,
-        payments: Math.round(fPayments * 100) / 100,
-        outstanding
+        charges: round2(statementRebill.totalCharges),
+        payments: round2(statementRebill.totalPaid),
+        outstanding: round2(outstanding)
       };
     });
     try {

@@ -402,6 +402,8 @@ export {
   calcNightsBetween,
   rebillFolio,
   calcFolioBalance,
+  buildCheckInDiscount,
+  discountLabel,
   todayStr,
   formatCurrency
 } from './billing.ts';
