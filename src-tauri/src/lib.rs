@@ -230,6 +230,25 @@ fn start_server_sidecar(
 
     let node = resolve_node(&sidecar)?;
 
+    // Capture the server's stdout/stderr into <data-dir>/server.log so a
+    // startup failure can be diagnosed from the error shown to the operator.
+    std::fs::create_dir_all(&data_dir)
+        .map_err(|e| format!("Could not create the server data folder ({}): {}", data_dir, e))?;
+    let log_path = PathBuf::from(&data_dir).join("server.log");
+    let log_file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .map_err(|e| format!("Could not open server log ({}): {}", log_path.display(), e))?;
+    let startup_error = |status: std::process::ExitStatus| {
+        format!(
+            "The shared server exited early ({}). Details ({}): {}",
+            status,
+            log_path.display(),
+            tail_log(&log_path)
+        )
+    };
+
     // Spawn the server detached from this window so it keeps running after
     // the window closes. Windows: a detached, window-less process group.
     // Unix: a `nohup ... &` trampoline in a new session.
@@ -246,14 +265,16 @@ fn start_server_sidecar(
             .arg("--data-dir")
             .arg(&data_dir)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stdout(Stdio::from(log_file))
+            .stderr(Stdio::from(log_file.try_clone().map_err(|e| e.to_string())?));
         // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
         command.creation_flags(0x00000008 | 0x00000200 | 0x08000000);
         command
             .spawn()
-            .map_err(|e| format!("Could not start the shared server: {}", e))?
+            .map_err(|e| format!("Could not start the shared server ({}): {}", node.display(), e))?
     };
+    #[cfg(not(windows))]
+    drop(log_file);
 
     #[cfg(unix)]
     let mut child = {
@@ -261,18 +282,19 @@ fn start_server_sidecar(
         command
             .arg("-c")
             .arg(format!(
-                "nohup {} {} --host 0.0.0.0 --port {} --data-dir {} >/dev/null 2>&1 &",
+                "nohup {} {} --host 0.0.0.0 --port {} --data-dir {} >>{} 2>&1 &",
                 shell_quote(node.to_string_lossy().as_ref()),
                 shell_quote(entry.to_string_lossy().as_ref()),
                 port,
-                shell_quote(&data_dir)
+                shell_quote(&data_dir),
+                shell_quote(log_path.to_string_lossy().as_ref())
             ))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         command
             .spawn()
-            .map_err(|e| format!("Could not start the shared server: {}", e))?
+            .map_err(|e| format!("Could not start the shared server ({}): {}", node.display(), e))?
     };
 
     // Wait for the API to answer before reporting success. On Unix the child
@@ -286,18 +308,12 @@ fn start_server_sidecar(
         if let Ok(Some(status)) = child.try_wait() {
             #[cfg(windows)]
             {
-                return Err(format!(
-                    "The shared server exited early ({}). Check that Node.js 22 is installed and the data folder is writable.",
-                    status
-                ));
+                return Err(startup_error(status));
             }
             #[cfg(unix)]
             {
                 if !status.success() {
-                    return Err(format!(
-                        "The shared server exited early ({}). Check that Node.js 22 is installed and the data folder is writable.",
-                        status
-                    ));
+                    return Err(startup_error(status));
                 }
             }
         }
@@ -306,10 +322,25 @@ fn start_server_sidecar(
             {
                 let _ = child.kill();
             }
-            return Err("The shared server did not start within 20 seconds.".to_string());
+            return Err(format!(
+                "The shared server did not start within 20 seconds. Details ({}): {}",
+                log_path.display(),
+                tail_log(&log_path)
+            ));
         }
         std::thread::sleep(Duration::from_millis(150));
     }
+}
+
+/// Last few lines of the server log, for startup error messages.
+fn tail_log(path: &std::path::Path) -> String {
+    let Ok(bytes) = std::fs::read(path) else {
+        return "(no log output)".to_string();
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<&str> = text.lines().collect();
+    let tail = lines.iter().rev().take(6).rev().copied().collect::<Vec<_>>().join(" | ");
+    if tail.trim().is_empty() { "(empty log)".to_string() } else { tail }
 }
 
 /// Minimal single-quote shell escaping for the Unix trampoline above.
