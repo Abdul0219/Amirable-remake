@@ -255,6 +255,7 @@ fn start_server_sidecar(
     #[cfg(windows)]
     let mut child = {
         use std::os::windows::process::CommandExt;
+        let log_err = log_file.try_clone().map_err(|e| e.to_string())?;
         let mut command = std::process::Command::new(&node);
         command
             .arg(&entry)
@@ -266,7 +267,7 @@ fn start_server_sidecar(
             .arg(&data_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::from(log_file))
-            .stderr(Stdio::from(log_file.try_clone().map_err(|e| e.to_string())?));
+            .stderr(Stdio::from(log_err));
         // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
         command.creation_flags(0x00000008 | 0x00000200 | 0x08000000);
         command
