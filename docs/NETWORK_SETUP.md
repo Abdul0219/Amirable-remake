@@ -20,6 +20,23 @@ This guide sets up **one authoritative server** that desktop PCs, Android device
                   └─────────────────────────────────────────┘
 ```
 
+## 0. Quick start: one-tick server on the server PC (Windows desktop installer)
+
+The Windows desktop installer bundles the shared server (`server-src/index.cjs`) and a portable Node 22 runtime (`server-src/node.exe`), so **no separate Node.js installation or manual server configuration is needed**:
+
+1. Install the desktop app on the ONE PC that will hold the hotel's records and keep it powered on.
+2. Run the app for the first time and complete the 3-step setup wizard (Admin credentials → Hotel profile → Seed data).
+3. On Step 3, tick **"This device is the server machine"** and click **Finish & Initialize System**.
+
+What happens automatically:
+- The app starts the bundled server as a detached background process listening on `0.0.0.0:4321`, with its database at `<app-data>/server-data/amirable.db` (typically `%APPDATA%\com.amirable.hotelmanagement\server-data\amirable.db`).
+- The wizard's Admin account, hotel settings and optional seed data are bootstrapped into the server database once (`/api/bootstrap`, loopback-only, disabled as soon as any user exists).
+- This PC signs in against `http://127.0.0.1:4321` immediately and shows the **LAN URL** (e.g. `http://192.168.1.10:4321`) in a toast. Give that URL to other PCs, tablets and phones on the hotel network (see §2).
+- The installer adds an inbound firewall rule for TCP 4321 on the **Private** profile. If your IT policy blocks that, add it manually as in §2.
+- **Do not tick the box on client computers** — on those PCs, leave it unticked and enter the server PC's LAN URL on the sign-in screen instead.
+
+> The server keeps running after you close the app window, but it does not register as a Windows service. If the server PC reboots, open the desktop app once to restart the server (or configure Task Scheduler with the bundled `node.exe` and `index.cjs` as in §1 for automatic boot start). For a dedicated always-on server PC without the desktop app, follow §1 below.
+
 ## 1. Prepare the server PC (always-on Windows machine)
 
 1. Install **Node.js 22 LTS** (https://nodejs.org) on the PC that will stay powered on.

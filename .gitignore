@@ -14,4 +14,5 @@ playwright-report/
 .env*
 !.env.example
 src-tauri/target/
+src-tauri/runtime/
 src-tauri/Microsoft.WebView2.FixedVersionRuntime*/

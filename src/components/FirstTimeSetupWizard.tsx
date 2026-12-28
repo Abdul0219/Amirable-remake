@@ -1,15 +1,23 @@
 import React, { useState } from 'react';
-import { Shield, Building2, CheckCircle2, Sparkles } from 'lucide-react';
+import { Shield, Building2, CheckCircle2, Sparkles, Server } from 'lucide-react';
 import { User, SystemSettings } from '../types';
 import { useUIStore } from '../store/uiStore';
 import { hashPassword, validatePasswordPolicy } from '../lib/crypto';
+import { canStartLocalServer } from '../lib/localServer';
 
 interface FirstTimeSetupWizardProps {
   onCompleteSetup: (payload: {
     adminUser: User;
     settings: SystemSettings;
     seedSampleData: boolean;
-  }) => void;
+    /** Operator ticked "this device is the server machine". */
+    startLocalServer?: boolean;
+    /**
+     * Plaintext admin password (never persisted). Only used to sign the
+     * operator in against the just-started loopback server after bootstrap.
+     */
+    adminPassword?: string;
+  }) => void | Promise<void>;
 }
 
 export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCompleteSetup }) => {
@@ -30,6 +38,12 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
 
   // Step 3: Seed Data
   const [seedSampleData, setSeedSampleData] = useState(true);
+
+  // Step 3: Server role — only offered when the desktop shell can spawn the
+  // bundled shared server (browser builds cannot).
+  const [isServerMachine, setIsServerMachine] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const canHostServer = canStartLocalServer();
 
   const handleNextStep1 = () => {
     if (!username.trim() || !fullname.trim() || !password.trim()) {
@@ -93,11 +107,19 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
       footer_text: 'Cheques not acceptable unless previously approved'
     };
 
-    onCompleteSetup({
-      adminUser,
-      settings,
-      seedSampleData
-    });
+    if (finishing) return;
+    setFinishing(true);
+    try {
+      await onCompleteSetup({
+        adminUser,
+        settings,
+        seedSampleData,
+        startLocalServer: canHostServer && isServerMachine,
+        adminPassword: password
+      });
+    } finally {
+      setFinishing(false);
+    }
   };
 
   return (
@@ -291,18 +313,47 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({ onCo
               </p>
             </div>
 
+            {canHostServer && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded space-y-2">
+                <label className="flex items-center gap-2 font-semibold cursor-pointer text-[color:var(--brand)]">
+                  <input
+                    type="checkbox"
+                    checked={isServerMachine}
+                    onChange={e => setIsServerMachine(e.target.checked)}
+                    className="w-4 h-4 text-[color:var(--brand)]"
+                    disabled={finishing}
+                  />
+                  <Server className="w-4 h-4 text-[color:var(--brand)]" />
+                  This device is the server machine
+                </label>
+                <p className="text-gray-600 text-xs pl-6">
+                  Tick this on the ONE computer that will hold the hotel's records. Other
+                  PCs, tablets and phones connect to it across the hotel network. The
+                  shared server starts automatically with the app; other devices enter
+                  this computer's address on their sign-in screen.
+                </p>
+                <p className="text-gray-500 text-xs pl-6">
+                  Do not tick this on a computer that will only connect to another server.
+                </p>
+              </div>
+            )}
+
             <div className="flex justify-between gap-3 pt-2">
               <button
                 onClick={() => setStep(2)}
-                className="px-4 py-2 border rounded font-semibold text-gray-700"
+                disabled={finishing}
+                className="px-4 py-2 border rounded font-semibold text-gray-700 disabled:opacity-50"
               >
                 ← Back
               </button>
               <button
                 onClick={handleFinish}
-                className="px-8 py-2.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white font-bold text-sm rounded shadow transition-transform hover:scale-105"
+                disabled={finishing}
+                className="px-8 py-2.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white font-bold text-sm rounded shadow transition-transform hover:scale-105 disabled:opacity-60 disabled:hover:scale-100"
               >
-                FINISH & INITIALIZE SYSTEM
+                {finishing
+                  ? (isServerMachine ? 'STARTING SHARED SERVER…' : 'INITIALIZING…')
+                  : 'FINISH & INITIALIZE SYSTEM'}
               </button>
             </div>
           </div>

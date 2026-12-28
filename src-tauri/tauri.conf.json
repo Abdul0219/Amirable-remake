@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:3000",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeBuildCommand": "npm run build && node scripts/stage-server-runtime.mjs"
   },
   "app": {
     "windows": [
@@ -39,6 +39,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "../server-dist/index.cjs": "server-src/index.cjs",
+      "runtime/node.exe": "server-src/node.exe"
+    },
     "windows": {
       "webviewInstallMode": {
         "type": "fixedRuntime",
@@ -48,7 +52,8 @@
         "installMode": "currentUser",
         "startMenuFolder": "Amirable Hotel Management",
         "languages": ["English"],
-        "compression": "lzma"
+        "compression": "lzma",
+        "installerHooks": "installer-hooks.nsh"
       }
     }
   }

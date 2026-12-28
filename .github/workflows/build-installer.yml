@@ -42,6 +42,18 @@ jobs:
             throw 'WebView2 fixed runtime extraction failed: msedgewebview2.exe missing.'
           }
 
+      # Stage the shared-server sidecar (server-dist/index.cjs) and a portable
+      # Node 22 runtime (src-tauri/runtime/node.exe) alongside it. Both are
+      # mapped into `<resource_dir>/server-src/` by tauri.conf.json so the
+      # "this device is the server machine" wizard checkbox can start the
+      # server with no manual Node.js / server installation on the server PC.
+      - name: Stage bundled shared server runtime
+        shell: pwsh
+        run: |
+          node scripts/stage-server-runtime.mjs
+          if (-not (Test-Path 'server-dist/index.cjs')) { throw 'Shared server bundle missing.' }
+          if (-not (Test-Path 'src-tauri/runtime/node.exe')) { throw 'Portable node.exe missing.' }
+
       - run: npm run build
       - run: npm run tauri build
 

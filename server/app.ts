@@ -189,14 +189,59 @@ async function route({ req, res, url, body, session, db, appVersion }: RequestCo
   const method = req.method ?? 'GET';
 
   if (p === '/api/health' && method === 'GET') {
+    const healthUsers = db.loadAll().users;
     send(res, 200, {
       ok: true,
       appVersion: APP_VERSION,
       schemaVersion: SCHEMA_VERSION,
       revision: db.getRevision(),
       serverTime: new Date().toISOString(),
-      authRequired: true
+      authRequired: true,
+      // True only while the database has no user account yet. The desktop
+      // first-run wizard uses this to decide whether it may seed the very
+      // first Admin account over loopback; `/api/bootstrap` is hard-disabled
+      // as soon as a user exists.
+      bootstrapRequired: !Array.isArray(healthUsers) || healthUsers.length === 0
     }, headers);
+    return;
+  }
+
+  // One-time first-run bootstrap: create the initial Admin account and
+  // starting state on a fresh server database. Hard-disabled once any user
+  // exists, and restricted to loopback so only the local setup wizard on the
+  // server machine can initialise an empty database.
+  if (p === '/api/bootstrap' && method === 'POST') {
+    const remote = req.socket.remoteAddress || '';
+    const isLoopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    if (!isLoopback) {
+      send(res, 403, { error: 'Bootstrap is only available from the server machine.' }, headers);
+      return;
+    }
+    const state = db.loadAll();
+    const existingUsers = Array.isArray(state.users) ? state.users as unknown[] : [];
+    if (existingUsers.length > 0) {
+      send(res, 403, { error: 'This server already has user accounts. Bootstrap is disabled.' }, headers);
+      return;
+    }
+    const b = isPlainObject(body) ? body : {};
+    const bootstrapUsers = Array.isArray(b.users) ? b.users : [];
+    const hasAdmin = bootstrapUsers.some(u => isPlainObject(u) && String(u.role ?? '').toLowerCase() === 'admin');
+    if (!hasAdmin) {
+      send(res, 400, { error: 'Bootstrap requires at least one Admin user.' }, headers);
+      return;
+    }
+    const bootstrapData = isPlainObject(b.data) ? b.data : {};
+    const saved = db.saveAll({ ...bootstrapData, users: bootstrapUsers, firstRunCompleted: true });
+    if (saved.ok === false) {
+      send(res, 409, { error: 'Another device is saving at the same time. Retry setup.', revision: saved.revision }, headers);
+      return;
+    }
+    db.appendAudit({
+      ts: new Date().toISOString(), actor: 'system',
+      action: 'bootstrap', entity: 'users', entityId: null, before: null,
+      after: JSON.stringify({ revisions: saved.revision, users: bootstrapUsers.length })
+    });
+    send(res, 200, { ok: true, revision: saved.revision }, headers);
     return;
   }
 

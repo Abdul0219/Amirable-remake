@@ -8,8 +8,10 @@ import {
   Room, RoomCategory, Guest, Folio, FolioCharge, Payment,
   MenuItem, Reservation, User, Company, SystemSettings, PayrollRecord
 } from './types';
-import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, runSilently, seedSaveQueue, todayStr, formatCurrency, rebillFolio, buildCheckInDiscount, flushPendingSync } from './lib/storage';
-import { isServerMode, getServerToken, clearServerToken, ServerAuthError } from './lib/transport';
+import { saveJSON, saveRolePermissions, loadAllFromBackend, isTauri, runSilently, seedSaveQueue, todayStr, formatCurrency, rebillFolio, buildCheckInDiscount, flushPendingSync, getRolePermissions } from './lib/storage';
+import { isServerMode, getServerToken, clearServerToken, ServerAuthError, serverFetch, serverLogin, fetchServerState } from './lib/transport';
+import { startLocalServer } from './lib/localServer';
+import { hydrateStoresFromData } from './lib/serverHydration';
 import { addBillToCalendar } from './lib/calendar';
 import { migrateLegacyPasswords } from './lib/crypto';
 import { IDLE_TIMEOUT_MS, hasPermission } from './lib/auth';
@@ -353,9 +355,112 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  const handleCompleteFirstTimeSetup = (payload: { adminUser: User; settings: SystemSettings; seedSampleData: boolean }) => {
+  const handleCompleteFirstTimeSetup = async (payload: {
+    adminUser: User;
+    settings: SystemSettings;
+    seedSampleData: boolean;
+    startLocalServer?: boolean;
+    adminPassword?: string;
+  }) => {
     const d = useDataStore.getState();
     const a = useAuthStore.getState();
+
+    // Same starter data the local first-run wizard seeds, kept in one place
+    // so the "this device is the server" path can bootstrap the shared server
+    // with an identical baseline.
+    const defaultCats: RoomCategory[] = [
+      { id: 1, name: 'Block Annex', base_rate: 40000 },
+      { id: 2, name: 'Main', base_rate: 30000 },
+      { id: 3, name: 'Standard', base_rate: 20000 },
+      { id: 4, name: 'Bronx', base_rate: 25000 }
+    ];
+    const sampleRooms: Room[] = [
+      { id: 1, room_number: '101', category_id: 1, status: 'VACANT_CLEAN', rate: 100000 },
+      { id: 2, room_number: '102', category_id: 1, status: 'VACANT_DIRTY', rate: 40000 },
+      { id: 3, room_number: '103', category_id: 1, status: 'VACANT_CLEAN', rate: 35000 },
+      { id: 4, room_number: '104', category_id: 1, status: 'VACANT_DIRTY', rate: 20000 },
+      { id: 5, room_number: '105', category_id: 1, status: 'VACANT_CLEAN', rate: 25000 },
+      { id: 6, room_number: '201', category_id: 2, status: 'VACANT_CLEAN', rate: 100000 }
+    ];
+    const sampleMenu: MenuItem[] = [
+      { id: 1, category: 'Food', name: 'Jollof Rice & Chicken', price: 3500 },
+      { id: 2, category: 'Food', name: 'Fried Rice & Beef', price: 3000 },
+      { id: 3, category: 'Drinks', name: 'Bottled Water', price: 300 },
+      { id: 4, category: 'Drinks', name: 'Malt Drink', price: 500 }
+    ];
+    const categories = payload.seedSampleData ? defaultCats : [];
+    const rooms = payload.seedSampleData ? sampleRooms : [];
+    const menuItems = payload.seedSampleData ? sampleMenu : [];
+
+    // ---------------------------------------------------------------------
+    // "This device is the server machine" — start the bundled shared server
+    // and bootstrap the very first Admin account into it (Route A).
+    // ---------------------------------------------------------------------
+    if (payload.startLocalServer) {
+      try {
+        const local = await startLocalServer();
+        if (!payload.adminPassword) {
+          throw new Error('The admin password is missing. Please restart setup.');
+        }
+        // One-time bootstrap: /api/bootstrap is hard-disabled as soon as any
+        // user exists, so this can only ever initialise a brand-new database.
+        await serverFetch('/api/bootstrap', {
+          method: 'POST',
+          body: JSON.stringify({
+            users: [payload.adminUser],
+            data: {
+              settings: payload.settings,
+              categories,
+              rooms,
+              menuItems,
+              guests: [],
+              folios: [],
+              folioCharges: [],
+              paymentsLog: [],
+              companies: [],
+              chartAccounts: [],
+              reservations: [],
+              stockItems: [],
+              stockMovements: [],
+              employees: [],
+              payrollRecords: [],
+              journalEntries: [],
+              nightAuditRuns: [],
+              rolePermissions: getRolePermissions(),
+              firstRunCompleted: true
+            }
+          })
+        });
+
+        // Sign the operator in against the loopback server so this client is
+        // immediately on the same single source of truth as every LAN device.
+        const result = await serverLogin(payload.adminUser.username, payload.adminPassword);
+        const { data } = await fetchServerState();
+        await hydrateStoresFromData(data);
+        seedSaveQueue(data);
+        useSyncStore.getState().setBackendMode('server');
+        useSyncStore.getState().setHydrated(true);
+
+        const matched = (Array.isArray(data.users) ? data.users as User[] : [])
+          .find(u => u.id === result.user.id || u.username === result.user.username) || payload.adminUser;
+        a.setIsFirstRun(false);
+        a.login(matched);
+        showToast(
+          local.lanUrl
+            ? `Shared server started. Other devices: ${local.lanUrl}`
+            : 'Shared server started on this PC. Other devices connect over the hotel network.',
+          'success'
+        );
+        return;
+      } catch (e: any) {
+        console.error('Could not start the built-in shared server', e);
+        const message = e?.message || 'Could not start the built-in shared server.';
+        showToast(`Setup could not start the shared server: ${message}`, 'error');
+        // Fall through to local setup so the operator is never stranded; they
+        // can connect to a server later from the sign-in screen.
+      }
+    }
+
     a.setIsFirstRun(false);
     a.setCurrentUser(payload.adminUser);
     a.setIsAuthenticated(true);
@@ -364,30 +469,12 @@ export default function App() {
     saveJSON('firstRunCompleted', true);
 
     if (payload.seedSampleData) {
-      const defaultCats: RoomCategory[] = [
-        { id: 1, name: 'Block Annex', base_rate: 40000 },
-        { id: 2, name: 'Main', base_rate: 30000 },
-        { id: 3, name: 'Standard', base_rate: 20000 },
-        { id: 4, name: 'Bronx', base_rate: 25000 }
-      ];
-      d.setCategories(defaultCats);
-      saveJSON('categories', defaultCats);
+      d.setCategories(categories);
+      saveJSON('categories', categories);
 
-      d.setRooms([
-        { id: 1, room_number: '101', category_id: 1, status: 'VACANT_CLEAN', rate: 100000 },
-        { id: 2, room_number: '102', category_id: 1, status: 'VACANT_DIRTY', rate: 40000 },
-        { id: 3, room_number: '103', category_id: 1, status: 'VACANT_CLEAN', rate: 35000 },
-        { id: 4, room_number: '104', category_id: 1, status: 'VACANT_DIRTY', rate: 20000 },
-        { id: 5, room_number: '105', category_id: 1, status: 'VACANT_CLEAN', rate: 25000 },
-        { id: 6, room_number: '201', category_id: 2, status: 'VACANT_CLEAN', rate: 100000 }
-      ]);
+      d.setRooms(rooms);
 
-      d.setMenuItems([
-        { id: 1, category: 'Food', name: 'Jollof Rice & Chicken', price: 3500 },
-        { id: 2, category: 'Food', name: 'Fried Rice & Beef', price: 3000 },
-        { id: 3, category: 'Drinks', name: 'Bottled Water', price: 300 },
-        { id: 4, category: 'Drinks', name: 'Malt Drink', price: 500 }
-      ]);
+      d.setMenuItems(menuItems);
     } else {
       d.setRooms([]);
       d.setGuests([]);

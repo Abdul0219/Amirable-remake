@@ -87,6 +87,248 @@ fn add_to_calendar(ics_content: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Directory of the bundled shared-server sidecar (server-dist/index.cjs).
+/// In a packaged build resources live under `<resource_dir>/server-src/`;
+/// during `tauri dev` they are read straight from the repo's `server-dist/`.
+fn sidecar_dir(app: &tauri::AppHandle) -> PathBuf {
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        let bundled = resource_dir.join("server-src");
+        if bundled.join("index.cjs").is_file() {
+            return bundled;
+        }
+    }
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    if let Some(dir) = exe_dir.as_ref() {
+        let sibling = dir.join("server-src");
+        if sibling.join("index.cjs").is_file() {
+            return sibling;
+        }
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("server-dist")
+}
+
+/// Resolve a `node` executable that can run the sidecar. Prefers the copy
+/// bundled next to the app resources (portable `node.exe`), then the usual
+/// install locations, then PATH.
+fn resolve_node(sidecar: &std::path::Path) -> Result<PathBuf, String> {
+    // The portable runtime is staged inside the sidecar folder
+    // (`<resource_dir>/server-src/node.exe`) by tauri.conf.json.
+    for candidate in [sidecar.join("node.exe"), sidecar.join("node")] {
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    if let Some(parent) = sidecar.parent() {
+        for candidate in [parent.join("node.exe"), parent.join("node")] {
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+    let mut names: Vec<String> = vec!["node".to_string()];
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(program_files) = std::env::var("ProgramFiles") {
+            names.push(format!("{}\\nodejs\\node.exe", program_files));
+        }
+        if let Ok(program_files_x86) = std::env::var("ProgramFiles(x86)") {
+            names.push(format!("{}\\nodejs\\node.exe", program_files_x86));
+        }
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            names.push(format!("{}\\Programs\\nodejs\\node.exe", local_app_data));
+        }
+        names.push("C:\\Program Files\\nodejs\\node.exe".to_string());
+    }
+
+    for name in names {
+        let probe = PathBuf::from(&name);
+        if probe.is_absolute() {
+            if probe.is_file() {
+                return Ok(probe);
+            }
+            continue;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = std::process::Command::new("where");
+            cmd.arg(&name);
+            cmd.creation_flags(0x08000000);
+            if let Ok(output) = cmd.output() {
+                if output.status.success() {
+                    if let Some(line) = String::from_utf8_lossy(&output.stdout).lines().next() {
+                        let found = PathBuf::from(line.trim());
+                        if found.is_file() {
+                            return Ok(found);
+                        }
+                    }
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            if let Ok(output) = std::process::Command::new("sh")
+                .args(["-c", &format!("command -v {}", name)])
+                .output()
+            {
+                if output.status.success() {
+                    let found = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+                    if found.is_file() {
+                        return Ok(found);
+                    }
+                }
+            }
+        }
+    }
+
+    Err("Node.js 22 was not found on this PC. Install it from https://nodejs.org, or use the bundled server runtime.".to_string())
+}
+
+/// Start the shared server as a detached background process so this PC can act
+/// as the single source of truth for other devices on the LAN.
+/// Returns the base URL clients should use (http://127.0.0.1:<port>).
+#[tauri::command]
+fn start_server_sidecar(
+    app: tauri::AppHandle,
+    port: Option<u16>,
+    data_dir: Option<String>,
+) -> Result<String, String> {
+    use std::net::TcpStream;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let port = port.unwrap_or(4321);
+    let sidecar = sidecar_dir(&app);
+    let entry = sidecar.join("index.cjs");
+    if !entry.is_file() {
+        return Err(format!(
+            "The shared server bundle is missing ({:?}). Reinstall Amirable HM or run `npm run build:server`.",
+            entry
+        ));
+    }
+
+    // If something is already answering on the port, reuse it instead of
+    // spawning a second server.
+    if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        return Ok(format!("http://127.0.0.1:{}", port));
+    }
+
+    let data_dir = data_dir
+        .filter(|d| !d.trim().is_empty())
+        .unwrap_or_else(|| {
+            app.path()
+                .app_data_dir()
+                .map(|d| d.join("server-data"))
+                .unwrap_or_else(|_| {
+                    std::env::current_dir()
+                        .map(|d| d.join("server-data"))
+                        .unwrap_or_else(|_| PathBuf::from("server-data"))
+                })
+                .to_string_lossy()
+                .to_string()
+        });
+
+    let node = resolve_node(&sidecar)?;
+
+    // Spawn the server detached from this window so it keeps running after
+    // the window closes. Windows: a detached, window-less process group.
+    // Unix: a `nohup ... &` trampoline in a new session.
+    #[cfg(windows)]
+    let mut child = {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new(&node);
+        command
+            .arg(&entry)
+            .arg("--host")
+            .arg("0.0.0.0")
+            .arg("--port")
+            .arg(port.to_string())
+            .arg("--data-dir")
+            .arg(&data_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+        command.creation_flags(0x00000008 | 0x00000200 | 0x08000000);
+        command
+            .spawn()
+            .map_err(|e| format!("Could not start the shared server: {}", e))?
+    };
+
+    #[cfg(unix)]
+    let mut child = {
+        let mut command = std::process::Command::new("sh");
+        command
+            .arg("-c")
+            .arg(format!(
+                "nohup {} {} --host 0.0.0.0 --port {} --data-dir {} >/dev/null 2>&1 &",
+                shell_quote(node.to_string_lossy().as_ref()),
+                shell_quote(entry.to_string_lossy().as_ref()),
+                port,
+                shell_quote(&data_dir)
+            ))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        command
+            .spawn()
+            .map_err(|e| format!("Could not start the shared server: {}", e))?
+    };
+
+    // Wait for the API to answer before reporting success. On Unix the child
+    // is a trampoline shell that exits immediately, so only its exit status
+    // is meaningful (non-zero = launch failed).
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return Ok(format!("http://127.0.0.1:{}", port));
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            #[cfg(windows)]
+            {
+                return Err(format!(
+                    "The shared server exited early ({}). Check that Node.js 22 is installed and the data folder is writable.",
+                    status
+                ));
+            }
+            #[cfg(unix)]
+            {
+                if !status.success() {
+                    return Err(format!(
+                        "The shared server exited early ({}). Check that Node.js 22 is installed and the data folder is writable.",
+                        status
+                    ));
+                }
+            }
+        }
+        if Instant::now() >= deadline {
+            #[cfg(windows)]
+            {
+                let _ = child.kill();
+            }
+            return Err("The shared server did not start within 20 seconds.".to_string());
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
+/// Minimal single-quote shell escaping for the Unix trampoline above.
+#[cfg(unix)]
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// Return this PC's LAN IPv4 address (best effort) so the wizard/settings can
+/// show other devices what URL to enter.
+#[tauri::command]
+fn get_lan_ip() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    // Connecting a UDP socket does not send a packet; it only asks the OS to
+    // pick the outbound interface/route.
+    socket.connect("8.8.8.8:80").ok()?;
+    socket.local_addr().ok().map(|a| a.ip().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -141,6 +383,8 @@ pub fn run() {
             append_audit,
             read_audit,
             add_to_calendar,
+            start_server_sidecar,
+            get_lan_ip,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
