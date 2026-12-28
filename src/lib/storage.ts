@@ -10,6 +10,7 @@ import {
   clearPendingActions, loadPendingActions,
   queueOfflineSave, type PendingSyncAction
 } from './offlineQueue.ts';
+import { migrateLegacyDiscounts } from './migrateDiscounts.ts';
 
 let flushingPending = false;
 
@@ -275,6 +276,11 @@ export function loadJSON<T>(key: string, defaultValue: T): T {
     if (raw !== null) {
       const parsed = JSON.parse(raw);
       if (parsed === null || parsed === undefined) return defaultValue;
+      // Legacy discount repair also applies to browser-mode localStorage data,
+      // which has no backend hydration pass.
+      if (key === 'folios' && Array.isArray(parsed)) {
+        return migrateLegacyDiscounts(parsed as any[]).folios as T;
+      }
       return parsed as T;
     }
   } catch (e) {

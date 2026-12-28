@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/authStore';
 import { buildBackupSnapshot, type BackupEnvelope } from './backup';
 import { invokeNative, replaceAllState, isTauri, todayStr } from './storage';
 import { migrateLegacyPasswords } from './crypto';
+import { migrateLegacyDiscounts } from './migrateDiscounts';
 import { isServerMode, serverCreateBackup, serverFetch } from './transport';
 
 export interface BackupFileInfo {
@@ -242,6 +243,16 @@ export async function applyBackupSnapshot(snapshot: Record<string, unknown>): Pr
         }
       } catch (e) {
         console.error('Password migration during restore failed', e);
+      }
+    }
+
+    // Repair legacy folios whose fixed naira discount was stored as a rounded
+    // whole percentage (same idempotent pass as app startup).
+    if (Array.isArray(snapshot.folios)) {
+      const repair = migrateLegacyDiscounts(snapshot.folios as any[]);
+      if (repair.changed > 0) {
+        d.setFolios(repair.folios as any[]);
+        effective = { ...effective, folios: repair.folios };
       }
     }
 

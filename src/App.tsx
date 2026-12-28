@@ -24,6 +24,7 @@ import { createShiftClosing } from './lib/shift';
 import { isRestoreInProgress, getRestoreGeneration } from './lib/backupIO';
 import { diffAudit } from './lib/audit';
 import { dispatchAudit } from './lib/auditIO';
+import { migrateLegacyDiscounts } from './lib/migrateDiscounts';
 
 import { Header } from './components/Header';
 import { WhitneyBoard } from './components/WhitneyBoard';
@@ -245,6 +246,27 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
+  // Browser mode: repair folios whose fixed naira discount was stored as a
+  // rounded percentage. The store loads from localStorage on creation, so this
+  // runs once on mount; the migration is idempotent.
+  useEffect(() => {
+    if (isTauri() || isServerMode()) return;
+    const d = useDataStore.getState();
+    const repair = migrateLegacyDiscounts(d.folios);
+    if (repair.changed > 0) {
+      useDataStore.getState().setFolios(repair.folios);
+      saveJSON('folios', repair.folios);
+      void dispatchAudit([{
+        ts: new Date().toISOString(),
+        action: 'update',
+        entity: 'folios',
+        entityId: `legacy-discount-migration:${repair.changed}`,
+        before: null,
+        after: `Repaired ${repair.changed} folio(s): fixed naira discounts stored as a rounded percentage were restored to their exact amount.`
+      }], 'system');
+    }
+  }, []);
+
   // Tauri: initial load from SQLite on mount. Migrate legacy users BEFORE
   // pushing any hydrated section into the store so no intermediate persistAll()
   // can transiently write stale/default users over the freshly loaded database.
@@ -267,13 +289,30 @@ export default function App() {
           migratedUsers = data.users as User[];
         }
       }
+      // One-time repair of folios written by the old check-in form: a fixed
+      // naira discount was stored as a rounded whole percent, which
+      // rebillFolio() then preferred over the amount. Idempotent — a folio that
+      // has already been repaired is skipped.
+      let migratedFolios = data.folios as Folio[] | undefined;
+      let discountRepaired = 0;
+      if (Array.isArray(migratedFolios)) {
+        const repair = migrateLegacyDiscounts(migratedFolios);
+        if (repair.changed > 0) {
+          migratedFolios = repair.folios;
+          discountRepaired = repair.changed;
+        }
+      }
       if (cancelled) return;
       runSilently(() => {
         const dataStore = useDataStore.getState();
         if (Array.isArray(data.categories)) dataStore.setCategories(data.categories as any[]);
         if (data.rooms) dataStore.setRooms(data.rooms as Room[]);
         if (data.guests) dataStore.setGuests(data.guests as Guest[]);
-        if (data.folios) dataStore.setFolios(data.folios as Folio[]);
+        if (Array.isArray(migratedFolios) && migratedFolios !== data.folios) {
+          dataStore.setFolios(migratedFolios);
+        } else if (data.folios) {
+          dataStore.setFolios(data.folios as Folio[]);
+        }
         if (data.folioCharges) dataStore.setCharges(data.folioCharges as FolioCharge[]);
         if (data.paymentsLog) dataStore.setPayments(data.paymentsLog as Payment[]);
         if (data.companies) dataStore.setCompanies(data.companies as Company[]);
@@ -293,6 +332,19 @@ export default function App() {
         if (data.firstRunCompleted !== undefined) authStore.setIsFirstRun(!data.firstRunCompleted);
       });
       if (isServerMode()) seedSaveQueue(data);
+      if (discountRepaired > 0) {
+        // Persist only the repaired folios (not the whole state) and record
+        // one audit entry describing the repair.
+        saveJSON('folios', migratedFolios);
+        void dispatchAudit([{
+          ts: new Date().toISOString(),
+          action: 'update',
+          entity: 'folios',
+          entityId: `legacy-discount-migration:${discountRepaired}`,
+          before: null,
+          after: `Repaired ${discountRepaired} folio(s): fixed naira discounts stored as a rounded percentage were restored to their exact amount.`
+        }], 'system');
+      }
       // isAuthenticated / currentUser are deliberately ignored — session is always memory-only.
     }).catch(e => {
       if (e instanceof ServerAuthError) clearServerToken();
