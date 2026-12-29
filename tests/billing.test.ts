@@ -140,46 +140,57 @@ test('rebillFolio caps a discount at the accommodation charge', () => {
   assert.equal(result.balance, 0);
 });
 
-test('a fixed discount is never rounded into a percentage', () => {
-  const stored = buildCheckInDiscount(50000, 150000);
-  assert.deepEqual(stored, { discount_pct: 0, discount_amount: 50000 });
+test('a fixed per-night discount is never rounded into a percentage and repeats every night', () => {
+  const stored = buildCheckInDiscount(20000, 100000, 'per_night', false, 3);
+  assert.deepEqual(stored, { discount_pct: 0, discount_per_night: 20000, discount_amount: 60000 });
+
+  const folio = makeFolio({ rate_per_night: 100000, nights: 3, ...stored });
+  const booked = rebillFolio(folio, [], [], '2026-01-04');
+  assert.equal(booked.nights, 3);
+  assert.equal(booked.roomCharge, 300000);
+  assert.equal(booked.discountAmount, 60000);
+  assert.equal(booked.balance, 240000);
+
+  // Extended nights receive the same per-night concession.
+  const extended = rebillFolio(folio, [], [], '2026-01-06');
+  assert.equal(extended.nights, 5);
+  assert.equal(extended.roomCharge, 500000);
+  assert.equal(extended.discountAmount, 100000);
+  assert.equal(extended.balance, 400000);
+});
+
+test('buildCheckInDiscount keeps a clean percentage exact across extensions', () => {
+  const stored = buildCheckInDiscount(10, 50000, 'percent', false, 3);
+  assert.deepEqual(stored, { discount_pct: 10, discount_per_night: 5000, discount_amount: 15000 });
 
   const folio = makeFolio({ rate_per_night: 50000, nights: 3, ...stored });
-  const result = rebillFolio(folio, [], [], '2026-01-04');
-  assert.equal(result.roomCharge, 150000);
-  assert.equal(result.discountAmount, 50000);
-  assert.equal(result.balance, 100000);
+  assert.equal(rebillFolio(folio, [], [], '2026-01-04').discountAmount, 15000);
+  const extended = rebillFolio(folio, [], [], '2026-01-06');
+  assert.equal(extended.discountAmount, 25000);
+  assert.equal(extended.balance, 225000);
 });
 
-test('buildCheckInDiscount keeps a clean percentage exact', () => {
-  const stored = buildCheckInDiscount(10, 150000, 'percent');
-  assert.equal(stored.discount_pct, 10);
-  assert.equal(stored.discount_amount, 15000);
+test('buildCheckInDiscount treats a complimentary stay as 100% for every night', () => {
+  const stored = buildCheckInDiscount(0, 50000, 'per_night', true, 3);
+  assert.deepEqual(stored, { discount_pct: 100, discount_per_night: 50000, discount_amount: 150000 });
 
   const folio = makeFolio({ rate_per_night: 50000, nights: 3, ...stored });
-  const result = rebillFolio(folio, [], [], '2026-01-04');
-  assert.equal(result.discountAmount, 15000);
-  assert.equal(result.balance, 135000);
+  assert.equal(rebillFolio(folio, [], [], '2026-01-06').balance, 0);
 });
 
-test('buildCheckInDiscount treats a complimentary stay as 100%', () => {
-  assert.deepEqual(buildCheckInDiscount(0, 150000, 'amount', true), {
-    discount_pct: 100,
-    discount_amount: 150000
-  });
-});
-
-test('buildCheckInDiscount clamps the amount to the base charge', () => {
-  assert.deepEqual(buildCheckInDiscount(200000, 150000), {
+test('buildCheckInDiscount clamps the per-night amount to the room rate', () => {
+  assert.deepEqual(buildCheckInDiscount(200000, 50000, 'per_night', false, 3), {
     discount_pct: 0,
+    discount_per_night: 50000,
     discount_amount: 150000
   });
 });
 
-test('discountLabel describes percent and fixed discounts honestly', () => {
+test('discountLabel describes percent, per-night and legacy fixed discounts honestly', () => {
   assert.equal(discountLabel(makeFolio({ discount_pct: 10 })), '10%');
   assert.equal(discountLabel(makeFolio({ discount_pct: 100 })), '100%');
   assert.equal(discountLabel(makeFolio({ discount_pct: 12.5 })), '12.5%');
+  assert.equal(discountLabel(makeFolio({ discount_per_night: 20000 })), '₦20,000.00 / night');
   assert.equal(discountLabel(makeFolio({ discount_pct: 0, discount_amount: 25000 })), '₦25,000.00');
   assert.equal(discountLabel(makeFolio({ discount_pct: 0, discount_amount: 0 })), '');
 });

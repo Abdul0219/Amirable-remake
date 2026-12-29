@@ -37,9 +37,10 @@ export const DialogHost: React.FC = () => {
 
   if (!request) return null;
 
-  const isDanger = request.tone === 'danger';
+  const isDanger = request.kind !== 'choice' && request.tone === 'danger';
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (request.kind === 'choice') return;
     close(request.kind === 'confirm' ? true : value);
   };
 
@@ -96,6 +97,28 @@ export const DialogHost: React.FC = () => {
             </div>
           )}
 
+          {request.kind === 'choice' && (
+            <div className="flex flex-col gap-2">
+              {request.options.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => close(option.value)}
+                  className={`min-h-11 rounded px-4 py-2.5 text-left text-sm font-semibold text-white transition-colors ${
+                    option.tone === 'danger'
+                      ? 'bg-(--red) hover:bg-(--red-dark)'
+                      : option.tone === 'primary'
+                        ? 'bg-(--brand) hover:bg-(--brand-dark)'
+                        : 'bg-slate-700 hover:bg-slate-800'
+                  }`}
+                >
+                  <span>{option.label}</span>
+                  {option.description && <span className="mt-0.5 block text-xs font-normal text-white/80">{option.description}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
             <button
               type="button"
@@ -104,14 +127,16 @@ export const DialogHost: React.FC = () => {
             >
               {request.cancelLabel}
             </button>
-            <button
-              type="submit"
-              className={`min-h-9 rounded px-4 py-2 text-sm font-semibold text-white transition-colors ${
-                isDanger ? 'bg-(--red) hover:bg-(--red-dark)' : 'bg-(--brand) hover:bg-(--brand-dark)'
-              }`}
-            >
-              {request.confirmLabel}
-            </button>
+            {request.kind !== 'choice' && (
+              <button
+                type="submit"
+                className={`min-h-9 rounded px-4 py-2 text-sm font-semibold text-white transition-colors ${
+                  isDanger ? 'bg-(--red) hover:bg-(--red-dark)' : 'bg-(--brand) hover:bg-(--brand-dark)'
+                }`}
+              >
+                {request.confirmLabel}
+              </button>
+            )}
           </div>
         </form>
       </div>

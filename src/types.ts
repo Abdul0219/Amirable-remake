@@ -48,6 +48,9 @@ export interface Folio {
   nights: number;
   rate_per_night: number;
   discount_pct?: number;
+  /** Fixed discount applied to EACH billed night (new check-ins). */
+  discount_per_night?: number;
+  /** Whole-stay fixed discount retained for legacy folios without discount_per_night. */
   discount_amount?: number;
   is_complimentary?: number;
   bill_to?: string;

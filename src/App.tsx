@@ -35,7 +35,7 @@ import { UnavailableRoomModal } from './components/UnavailableRoomModal';
 import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { LoginModal } from './components/LoginModal';
 import { DialogHost } from './components/DialogHost';
-import { requestConfirm } from './lib/dialogs';
+import { requestChoice, requestConfirm } from './lib/dialogs';
 
 // Lazy-load heavy screens so the app shell starts fast; vendor libraries
 // (charts, PDF) are fetched only when their screens are opened.
@@ -520,16 +520,18 @@ export default function App() {
       d.addGuest(newGuest);
     }
 
-    const baseCharge = selectedRoom.rate * payload.folioData.nights;
     const isCompFolio = !!payload.folioData.isComp;
-    // A fixed naira discount must never be turned into a rounded whole percent:
-    // rebillFolio() prefers discount_pct when it is non-zero, so a rounded
-    // percentage would silently replace the amount the front desk typed.
+    // The entered discount is a per-night concession so it repeats on every
+    // booked and extended night. A fixed naira discount must never be turned
+    // into a rounded whole percent: rebillFolio() prefers discount_pct when it
+    // is non-zero, so a rounded percentage would silently replace what the
+    // front desk typed.
     const discount = buildCheckInDiscount(
       payload.folioData.discountAmount || 0,
-      baseCharge,
-      payload.folioData.discountMode === 'percent' ? 'percent' : 'amount',
-      isCompFolio
+      selectedRoom.rate,
+      payload.folioData.discountMode === 'percent' ? 'percent' : 'per_night',
+      isCompFolio,
+      payload.folioData.nights
     );
     const companyId = payload.folioData.companyId ?? null;
     const company = companyId ? d.companies.find(c => c.id === companyId) : null;
@@ -543,6 +545,7 @@ export default function App() {
       nights: payload.folioData.nights,
       rate_per_night: selectedRoom.rate,
       discount_pct: discount.discount_pct,
+      discount_per_night: discount.discount_per_night,
       discount_amount: discount.discount_amount,
       bill_to: company?.name || payload.folioData.billTo,
       company_id: companyId,
@@ -618,19 +621,60 @@ export default function App() {
     showToast(`Check-in completed for ${payload.guestData.firstname} ${payload.guestData.surname}`, 'success');
   };
 
-  const handleSettleCheckout = (payload: any) => {
+  const handleSettleCheckout = async (payload: any) => {
     if (!requirePermission('checkout-page')) return;
     const { roomId, folioId, collectingAmt, paymentMethod, currency, confirmedBy, notes, newRoomId } = payload;
     const d = useDataStore.getState();
     const folio = d.folios.find(f => f.id === folioId);
     if (!folio) return;
 
-    if (collectingAmt > 0) {
+    // Always re-derive what is owed from the rebill engine before asking.
+    const outstandingNow = Math.max(0, rebillFolio(
+      folio,
+      d.charges.filter(c => c.folio_id === folio.id),
+      d.payments.filter(p => p.folio_id === folio.id),
+      todayStr()
+    ).balance);
+
+    let collect = Math.min(Math.max(0, Number(collectingAmt) || 0), outstandingNow);
+    if (outstandingNow > 0) {
+      const choice = await requestChoice(
+        'Outstanding balance on this folio',
+        `Folio #${folio.folio_number} owes ${formatCurrency(outstandingNow)}. Pay now with the amount entered (a partial payment is allowed — any remainder goes to the guest ledger), or check out and post the full balance to the guest ledger.`,
+        [
+          {
+            value: 'pay-now',
+            label: 'Pay now',
+            description: collect > 0
+              ? `Collect ${formatCurrency(collect)} now; any remainder goes to the guest ledger`
+              : 'Enter an amount in "Amount Collecting Now" to pay part or all now',
+            tone: 'primary'
+          },
+          {
+            value: 'ledger',
+            label: 'Add to guest ledger',
+            description: `Check out without collecting now; ${formatCurrency(outstandingNow)} goes to the ledger`
+          }
+        ],
+        'Cancel'
+      );
+      if (!choice) return;
+      if (choice === 'pay-now' && collect <= 0) {
+        showToast('Enter a payment amount greater than ₦0 to pay now, or choose "Add to guest ledger".', 'error');
+        return;
+      }
+      if (choice === 'ledger') collect = 0;
+    } else {
+      // No debt: ignore any stale amount in the form rather than creating credit.
+      collect = 0;
+    }
+
+    if (collect > 0) {
       d.addPayment({
         id: nextId(),
         folio_id: folio.id,
         company_id: folio.company_id ?? null,
-        amount: collectingAmt,
+        amount: collect,
         payment_method: paymentMethod,
         payment_type: 'ADD PAYMENT',
         receipt_no: issueReceiptNo('RCPT'),
@@ -644,7 +688,7 @@ export default function App() {
 
     // Re-read state after writes so rebillFolio sees the new payment.
     // rebillFolio is the single source of truth for balance; subtracting
-    // collectingAmt here again would double-count the payment.
+    // collect here again would double-count the payment.
     const fresh = useDataStore.getState();
     const rebill = rebillFolio(
       folio,
@@ -652,7 +696,8 @@ export default function App() {
       fresh.payments.filter(c => c.folio_id === folio.id),
       todayStr()
     );
-    fresh.updateFolio(folioId, { status: 'CHECKED_OUT', balance: Math.max(0, rebill.balance) });
+    const remaining = Math.max(0, rebill.balance);
+    fresh.updateFolio(folioId, { status: 'CHECKED_OUT', balance: remaining });
 
     if (newRoomId) {
       fresh.updateRoom(roomId, { status: 'VACANT_DIRTY' });
@@ -662,7 +707,12 @@ export default function App() {
     }
 
     setCurrentPage('whitney-board');
-    showToast('Check-out completed and room marked Vacant Dirty.', 'success');
+    showToast(
+      remaining > 0
+        ? `Check-out completed. ${formatCurrency(remaining)} posted to the guest ledger and room marked Vacant Dirty.`
+        : 'Check-out completed and room marked Vacant Dirty.',
+      'success'
+    );
   };
 
   const handleSettleWithoutCheckout = (payload: any) => {
@@ -1438,13 +1488,14 @@ export default function App() {
             setActiveModal(null);
             setCurrentPage('room-transfer-page');
           }}
-          onOpenCheckout={() => {
-            setActiveModal(null);
-            setCurrentPage('checkout-page');
-          }}
           onEditGuestProfile={(gid) => {
             setEditGuestId(gid);
             setActiveModal('edit-guest-modal');
+          }}
+          onSettleWithoutCheckout={(p: any) => {
+            if (!requirePermission('checkout-page')) return;
+            handleSettleWithoutCheckout({ ...p, roomId: p.roomId ?? selectedRoom.id });
+            setActiveModal(null);
           }}
         />
       )}

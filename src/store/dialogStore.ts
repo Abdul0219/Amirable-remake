@@ -26,7 +26,23 @@ export type PromptDialogRequest = {
   resolve: (value: string | null) => void;
 };
 
-export type DialogRequest = ConfirmDialogRequest | PromptDialogRequest;
+export type ChoiceOption = {
+  value: string;
+  label: string;
+  description?: string;
+  tone?: 'default' | 'primary' | 'danger';
+};
+
+export type ChoiceDialogRequest = {
+  kind: 'choice';
+  title: string;
+  message: string;
+  options: ChoiceOption[];
+  cancelLabel: string;
+  resolve: (value: string | null) => void;
+};
+
+export type DialogRequest = ConfirmDialogRequest | PromptDialogRequest | ChoiceDialogRequest;
 
 interface DialogState {
   request: DialogRequest | null;
@@ -48,6 +64,12 @@ interface DialogState {
     cancelLabel?: string;
     tone?: DialogTone;
   }) => Promise<string | null>;
+  openChoice: (options: {
+    title: string;
+    message: string;
+    options: ChoiceOption[];
+    cancelLabel?: string;
+  }) => Promise<string | null>;
   close: (value?: boolean | string | null) => void;
 }
 
@@ -57,8 +79,10 @@ export const useDialogStore = create<DialogState>((set, get) => {
     if (!current) return;
     if (current.kind === 'confirm') {
       current.resolve(typeof value === 'boolean' ? value : false);
-    } else {
+    } else if (current.kind === 'prompt') {
       current.resolve(typeof value === 'string' ? value : null);
+    } else {
+      current.resolve(current.options.some(o => o.value === value) ? value as string : null);
     }
   };
 
@@ -111,6 +135,15 @@ export const useDialogStore = create<DialogState>((set, get) => {
           resolve
         }
       });
+    }),
+    openChoice: ({
+      title,
+      message,
+      options,
+      cancelLabel = 'Cancel'
+    }) => new Promise<string | null>(resolve => {
+      resolveCurrent(null);
+      set({ request: { kind: 'choice', title, message, options, cancelLabel, resolve } });
     }),
     close: value => {
       resolveCurrent(value);

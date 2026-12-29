@@ -53,7 +53,8 @@ async function checkInAndLeaveUnpaid(page: Page, room: string, first: string, la
   await page.getByText(room, { exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Payments/ }).click();
   await page.locator('main input[type=number]').nth(1).fill('0');
-  await page.getByRole('button', { name: /FULL SETTLE & CHECK OUT/ }).click();
+  await page.getByRole('button', { name: /^CHECK OUT$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Add to guest ledger/ }).click();
   await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible();
 }
 
@@ -150,7 +151,8 @@ test('check-in -> charge -> payment -> checkout settles the folio and writes aud
   await page.getByRole('dialog').getByRole('button', { name: /Payments/ }).click();
   await expect(page.getByText('₦105,000.00').first()).toBeVisible();
   await page.locator('main input[type=number]').nth(1).fill('105000');
-  await page.getByRole('button', { name: /FULL SETTLE & CHECK OUT/ }).click();
+  await page.getByRole('button', { name: /^CHECK OUT$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Pay now/ }).click();
 
   await expect.poll(async () => page.evaluate(() => {
     const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');

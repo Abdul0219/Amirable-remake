@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { X, Search, Calculator, CheckCircle2, User, CreditCard, FileText, ArrowRightLeft, LogOut, Edit3, DollarSign } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Search, Calculator, CheckCircle2, User, CreditCard, FileText, ArrowRightLeft, Edit3, DollarSign } from 'lucide-react';
 import { Room } from '../types';
 import { SettleBillModal } from './SettleBillModal';
 import { formatCurrency, getDesignations, getSexOptions, getNationalities, getBillToOptions, rebillFolio, todayStr } from '../lib/storage';
@@ -18,7 +18,6 @@ interface GuestProfileModalProps {
   onOpenAddBill: (roomId: number) => void;
   onOpenAccountStatus: (roomId: number) => void;
   onOpenRoomTransfer: (roomId: number) => void;
-  onOpenCheckout: (roomId: number) => void;
   onEditGuestProfile: (guestId: number) => void;
   onSettleWithoutCheckout?: (payload: any) => void;
 }
@@ -32,7 +31,6 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
   onOpenAddBill,
   onOpenAccountStatus,
   onOpenRoomTransfer,
-  onOpenCheckout,
   onEditGuestProfile,
   onSettleWithoutCheckout
 }) => {
@@ -115,15 +113,26 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
   const snapToThousand = (val: number) => Math.max(0, Math.round(val / 1000) * 1000);
   const calcNights = () => Math.max(1, Math.round((new Date(departureDate).getTime() - new Date(arrivalDate).getTime()) / 86400000));
 
-  // Recalculates payable when discount changes
+  // Keep the payable total aligned with the booked nights and the per-night
+  // discount whenever the stay dates or discount change.
+  useEffect(() => {
+    if (isComp) {
+      setPayableVal(0);
+      return;
+    }
+    const perNight = snapToThousand(Number(discountInput) || 0);
+    setPayableVal(Math.max(0, (room.rate - perNight) * calcNights()));
+  }, [arrivalDate, departureDate, isComp, discountInput, room.rate]);
+
+  // Recalculates payable when the per-night discount changes
   const handleDiscountChange = (val: number) => {
     setDiscountInput(String(val));
     if (isComp) {
       setPayableVal(0);
       return;
     }
-    const base = room.rate * calcNights();
-    setPayableVal(Math.max(0, base - val));
+    const perNight = Math.max(0, Number(val) || 0);
+    setPayableVal(Math.max(0, (room.rate - perNight) * calcNights()));
   };
 
   const handleDiscountBlur = () => {
@@ -134,27 +143,22 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
       setPayableVal(0);
       return;
     }
-    const base = room.rate * calcNights();
-    setPayableVal(Math.max(0, base - snapped));
+    setPayableVal(Math.max(0, (room.rate - snapped) * calcNights()));
   };
 
   const handlePayableChange = (val: number) => {
     setPayableVal(val);
-    if (!room.rate || val <= 0) {
+    const nights = calcNights();
+    const base = room.rate * nights;
+    if (!room.rate || val <= 0 || val >= base) {
       setDiscountInput('0');
       setDiscountAmt(0);
       return;
     }
-    const base = room.rate * calcNights();
-    if (val >= base) {
-      setDiscountInput('0');
-      setDiscountAmt(0);
-    } else {
-      const disc = snapToThousand(base - val);
-      setDiscountAmt(disc);
-      setDiscountInput(String(disc));
-      setPayableVal(base - disc);
-    }
+    const perNight = snapToThousand((base - val) / nights);
+    setDiscountAmt(perNight);
+    setDiscountInput(String(perNight));
+    setPayableVal(Math.max(0, base - perNight * nights));
   };
 
   const handleFormSubmit = () => {
@@ -187,7 +191,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
         arrivalDate,
         departureDate,
         nights,
-        discountAmount: isComp ? room.rate * nights : snapToThousand(Number(discountInput) || 0),
+        discountAmount: isComp ? room.rate : Math.min(room.rate, snapToThousand(Number(discountInput) || 0)),
         isComp: isComp ? 1 : 0,
         payableVal: Number(payableVal),
         billTo,
@@ -385,13 +389,6 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                   Transfer Room
                 </button>
                 <button
-                  onClick={() => onOpenCheckout(room.id)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[color:var(--red)] hover:bg-[color:var(--red-dark)] text-white text-xs font-semibold rounded shadow-sm transition-transform hover:-translate-y-0.5"
-                >
-                  <LogOut className="w-4 h-4" />
-                  Check Out
-                </button>
-                <button
                   onClick={() => onEditGuestProfile(guest.id)}
                   className="flex items-center gap-1.5 px-4 py-2 bg-[color:var(--gold)] hover:bg-[color:var(--gold-dark)] text-white text-xs font-semibold rounded shadow-sm transition-transform hover:-translate-y-0.5"
                 >
@@ -583,17 +580,18 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-2 items-center">
                     <div>
-                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-discount-amount-13">Discount Amount (₦)</label>
+                      <label className="block text-xs font-semibold text-gray-600" htmlFor="guestprofilemodal-discount-amount-13">Discount per Night (₦)</label>
                       <input id="guestprofilemodal-discount-amount-13"
                         type="number"
                         min="0"
+                        max={room.rate}
                         value={discountInput}
                         onChange={e => handleDiscountChange(Number(e.target.value))}
                         onBlur={handleDiscountBlur}
                         disabled={isComp}
                         className="w-full text-xs p-1.5 border border-gray-300 rounded"
                       />
-                      <p className="text-xs text-gray-500 mt-0.5">Rounds to nearest thousand</p>
+                      <p className="text-xs text-gray-500 mt-0.5">Applied to every night · rounds to nearest thousand</p>
                     </div>
 
                     <div className="pt-4">
@@ -610,8 +608,7 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
                               const snapped = snapToThousand(Number(discountInput) || 0);
                               setDiscountAmt(snapped);
                               setDiscountInput(String(snapped));
-                              const base = room.rate * calcNights();
-                              setPayableVal(Math.max(0, base - snapped));
+                              setPayableVal(Math.max(0, (room.rate - snapped) * calcNights()));
                             }
                           }}
                           className="rounded text-[color:var(--brand)]"

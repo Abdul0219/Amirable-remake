@@ -4,7 +4,7 @@ import type { Guest, Payment } from '../src/types.ts';
 import { findDuplicateGuestGroups, findGuestMatches, planGuestMerge } from '../src/lib/guests.ts';
 import { buildRefundPayment, isActivePayment, isVoidedPayment, nextReceiptNumber, voidPayment } from '../src/lib/receipts.ts';
 import { createShiftClosing, summarizeCollections, summarizeOpenShift } from '../src/lib/shift.ts';
-import { rebillFolio } from '../src/lib/billing.ts';
+import { rebillFolio, todayStr } from '../src/lib/billing.ts';
 
 const guest = (id: number, firstname: string, surname: string, phone = ''): Guest => ({
   id, guest_id: `G${id}`, firstname, surname, phone, sex: 'M',
@@ -13,7 +13,7 @@ const guest = (id: number, firstname: string, surname: string, phone = ''): Gues
 
 const payment = (id: number, amount: number, extra: Partial<Payment> = {}): Payment => ({
   id, folio_id: 10, amount, payment_method: 'Cash', payment_type: 'ADD PAYMENT',
-  receipt_no: `RCPT-${id}`, doc_date: '2026-12-28', posted_at: '2026-12-28', ...extra
+  receipt_no: `RCPT-${id}`, doc_date: todayStr(), posted_at: todayStr(), ...extra
 } as Payment);
 
 describe('guest duplicate detection and merge', () => {

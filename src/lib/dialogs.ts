@@ -1,4 +1,4 @@
-import { useDialogStore } from '../store/dialogStore';
+import { useDialogStore, type ChoiceOption } from '../store/dialogStore';
 
 export interface ConfirmDialogOptions {
   confirmLabel?: string;
@@ -27,4 +27,13 @@ export function requestPrompt(
   options: PromptDialogOptions
 ): Promise<string | null> {
   return useDialogStore.getState().openPrompt({ title, message, ...options });
+}
+
+export function requestChoice(
+  title: string,
+  message: string,
+  options: ChoiceOption[],
+  cancelLabel?: string
+): Promise<string | null> {
+  return useDialogStore.getState().openChoice({ title, message, options, cancelLabel });
 }

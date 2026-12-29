@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LogOut, Plus, Trash2, CheckCircle2, Building, DollarSign, FileText } from 'lucide-react';
+import { LogOut, Plus, Trash2, DollarSign, FileText } from 'lucide-react';
 import { discountLabel, formatCurrency, getPaymentMethods, rebillFolio, todayStr } from '../lib/storage';
 import { useDataStore } from '../store/dataStore';
 import { useUIStore } from '../store/uiStore';
@@ -87,7 +87,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     setChargeAmt('');
   };
 
-  const handleSettle = (withBalance: boolean) => {
+  const handleCheckout = () => {
     if (!selectedRoomId || !activeFolio) {
       showToast('Please select an occupied room.', 'error');
       return;
@@ -101,8 +101,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       currency,
       confirmedBy,
       notes,
-      newRoomId: newRoomId ? Number(newRoomId) : null,
-      withBalance
+      newRoomId: newRoomId ? Number(newRoomId) : null
     });
   };
 
@@ -441,19 +440,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </button>
 
                 <button
-                  onClick={() => handleSettle(false)}
-                  className="w-full py-2.5 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white text-xs font-bold rounded shadow transition-all flex items-center justify-center gap-1.5"
+                  onClick={handleCheckout}
+                  className="w-full py-2.5 bg-[color:var(--red)] hover:bg-[color:var(--red-dark)] text-white text-xs font-bold rounded shadow transition-all flex items-center justify-center gap-1.5"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  FULL SETTLE & CHECK OUT
-                </button>
-
-                <button
-                  onClick={() => handleSettle(true)}
-                  className="w-full py-2.5 bg-[color:var(--brand)] hover:bg-[color:var(--brand-dark)] text-white text-xs font-bold rounded shadow transition-all flex items-center justify-center gap-1.5"
-                >
-                  <Building className="w-4 h-4" />
-                  CHECK OUT & TRANSFER BALANCE TO CITY LEDGER
+                  <LogOut className="w-4 h-4" />
+                  CHECK OUT
                 </button>
               </div>
             </div>
