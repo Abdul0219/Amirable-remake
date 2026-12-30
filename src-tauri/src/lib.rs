@@ -94,7 +94,7 @@ fn sidecar_dir(app: &tauri::AppHandle) -> PathBuf {
     if let Ok(resource_dir) = app.path().resource_dir() {
         let bundled = resource_dir.join("server-src");
         if bundled.join("index.cjs").is_file() {
-            return bundled;
+            return PathBuf::from(absolute_windows_path(&bundled));
         }
     }
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
@@ -220,11 +220,26 @@ fn sanitized_child_env(minimal: bool) -> Vec<(String, String)> {
     env
 }
 
-/// Convert a Windows drive-relative path (`C:foo`, `C:`) into a proper
-/// drive-rooted absolute path (`C:\foo`, `C:\`) so Node never sees a bare `C:`.
+/// Normalize a Windows path for the bundled Node runtime:
+/// 1. Tauri's `resource_dir()` on Windows returns an extended-length path like
+///    `\\?\C:\Users\...`. Node 22.24's `Module._findPath` -> `toRealPath` ->
+///    `fs.realpathSync` mishandles that prefix and crashes on startup with
+///    `EISDIR: illegal operation on a directory, lstat 'C:'`. Strip it for
+///    normal drive-letter paths so Node receives a plain `C:\...` path.
+/// 2. Convert drive-relative paths (`C:foo`, `C:`) into drive-rooted absolute
+///    paths (`C:\foo`, `C:\`) so Node never sees a bare `C:`.
 #[cfg(windows)]
 fn absolute_windows_path(path: &std::path::Path) -> String {
-    let raw = path.to_string_lossy().to_string();
+    let mut raw = path.to_string_lossy().to_string();
+    if raw.starts_with(r"\\?\") || raw.starts_with(r"\\.\") {
+        let stripped = &raw[4..];
+        if stripped.len() >= 2
+            && stripped.as_bytes()[0].is_ascii_alphabetic()
+            && stripped.as_bytes()[1] == b':'
+        {
+            raw = stripped.to_string();
+        }
+    }
     let bytes = raw.as_bytes();
     if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
         if bytes.len() == 2 || !matches!(bytes.get(2), Some(b'\\' | b'/')) {
@@ -255,7 +270,10 @@ fn launch_server_attempt(
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
+    let node_arg = absolute_windows_path(node);
     let entry_arg = absolute_windows_path(entry);
+    let cwd_arg = absolute_windows_path(sidecar);
+    let cwd = PathBuf::from(&cwd_arg);
     let data_dir_arg = absolute_windows_path(std::path::Path::new(data_dir));
 
     let mut child = {
@@ -268,9 +286,9 @@ fn launch_server_attempt(
             log_file,
             "--- launch (minimal_env={}) node={} entry={} cwd={} data_dir={} port={} ---",
             minimal_env,
-            node.display(),
+            node_arg,
             entry_arg,
-            sidecar.display(),
+            cwd_arg,
             data_dir_arg,
             port
         );
@@ -280,7 +298,7 @@ fn launch_server_attempt(
         {
             use std::os::windows::process::CommandExt;
             let log_err = log_file.try_clone().map_err(|e| e.to_string())?;
-            let mut command = std::process::Command::new(node);
+            let mut command = std::process::Command::new(&node_arg);
             command
                 .arg(&entry_arg)
                 .arg("--host")
@@ -289,7 +307,7 @@ fn launch_server_attempt(
                 .arg(port.to_string())
                 .arg("--data-dir")
                 .arg(&data_dir_arg)
-                .current_dir(sidecar)
+                .current_dir(&cwd)
                 .env_clear()
                 .envs(sanitized_child_env(minimal_env))
                 .stdin(Stdio::null())
@@ -298,7 +316,7 @@ fn launch_server_attempt(
             // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
             command.creation_flags(0x00000008 | 0x00000200 | 0x08000000);
             command.spawn().map_err(|e| {
-                format!("Could not start the shared server ({}): {}", node.display(), e)
+                format!("Could not start the shared server ({}): {}", node_arg, e)
             })?
         }
         #[cfg(not(windows))]
@@ -309,20 +327,20 @@ fn launch_server_attempt(
                 .arg("-c")
                 .arg(format!(
                     "nohup {} {} --host 0.0.0.0 --port {} --data-dir {} >>{} 2>&1 &",
-                    shell_quote(node.to_string_lossy().as_ref()),
+                    shell_quote(&node_arg),
                     shell_quote(&entry_arg),
                     port,
                     shell_quote(&data_dir_arg),
                     shell_quote(log_path.to_string_lossy().as_ref())
                 ))
-                .current_dir(sidecar)
+                .current_dir(&cwd)
                 .env_clear()
                 .envs(sanitized_child_env(minimal_env))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
             command.spawn().map_err(|e| {
-                format!("Could not start the shared server ({}): {}", node.display(), e)
+                format!("Could not start the shared server ({}): {}", node_arg, e)
             })?
         }
     };
@@ -518,4 +536,20 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::absolute_windows_path;
+    use std::path::Path;
+
+    #[test]
+    fn strips_extended_length_prefix_and_normalizes_drive_relative_paths() {
+        assert_eq!(
+            absolute_windows_path(Path::new(r"\\?\C:/Users/USER/AppData/Local/Amirable Hotel Management\server-src\index.cjs")),
+            r"C:/Users/USER/AppData/Local/Amirable Hotel Management/server-src/index.cjs"
+        );
+        assert_eq!(absolute_windows_path(Path::new("C:foo")), r"C:/foo");
+        assert_eq!(absolute_windows_path(Path::new("C:")), r"C:/");
+    }
 }
