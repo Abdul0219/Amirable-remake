@@ -35,7 +35,7 @@ import { UnavailableRoomModal } from './components/UnavailableRoomModal';
 import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { LoginModal } from './components/LoginModal';
 import { DialogHost } from './components/DialogHost';
-import { requestChoice, requestConfirm } from './lib/dialogs';
+import { requestChoice, requestConfirm, requestPrompt } from './lib/dialogs';
 
 // Lazy-load heavy screens so the app shell starts fast; vendor libraries
 // (charts, PDF) are fetched only when their screens are opened.
@@ -647,7 +647,7 @@ export default function App() {
             label: 'Pay now',
             description: collect > 0
               ? `Collect ${formatCurrency(collect)} now; any remainder goes to the guest ledger`
-              : 'Enter an amount in "Amount Collecting Now" to pay part or all now',
+              : 'Enter an amount to pay part or all now; any remainder goes to the guest ledger',
             tone: 'primary'
           },
           {
@@ -660,8 +660,22 @@ export default function App() {
       );
       if (!choice) return;
       if (choice === 'pay-now' && collect <= 0) {
-        showToast('Enter a payment amount greater than ₦0 to pay now, or choose "Add to guest ledger".', 'error');
-        return;
+        const amountStr = await requestPrompt(
+          'Amount collecting now',
+          `Folio #${folio.folio_number} owes ${formatCurrency(outstandingNow)}. Enter the amount to collect now (partial payment allowed; the remainder goes to the guest ledger).`,
+          {
+            label: `Amount (₦) — max ${formatCurrency(outstandingNow)}`,
+            inputType: 'number',
+            defaultValue: String(outstandingNow),
+            confirmLabel: 'Collect & Check Out'
+          }
+        );
+        if (amountStr === null) return;
+        collect = Math.min(Math.max(0, Number(amountStr) || 0), outstandingNow);
+        if (collect <= 0) {
+          showToast('Enter a payment amount greater than ₦0 to pay now, or choose "Add to guest ledger".', 'error');
+          return;
+        }
       }
       if (choice === 'ledger') collect = 0;
     } else {
@@ -1496,6 +1510,18 @@ export default function App() {
             if (!requirePermission('checkout-page')) return;
             handleSettleWithoutCheckout({ ...p, roomId: p.roomId ?? selectedRoom.id });
             setActiveModal(null);
+          }}
+          onCheckout={(p) => {
+            if (!requirePermission('checkout-page')) return;
+            setActiveModal(null);
+            void handleSettleCheckout({
+              ...p,
+              collectingAmt: 0,
+              paymentMethod: 'Cash',
+              currency: 'NAIRA',
+              confirmedBy: currentUser?.fullname || 'FrontDesk',
+              notes: 'Checkout from guest profile'
+            });
           }}
         />
       )}

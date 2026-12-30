@@ -184,6 +184,194 @@ fn resolve_node(sidecar: &std::path::Path) -> Result<PathBuf, String> {
     Err("Node.js 22 was not found on this PC. Install it from https://nodejs.org, or use the bundled server runtime.".to_string())
 }
 
+/// Windows hidden per-drive current-directory env vars (`=C:`, `=D:`, ...) can
+/// be drive-relative (e.g. `=C:=C:`) when a shell sits at a drive root. Node's
+/// `path.resolve('C:foo')` then returns the drive-relative `C:foo` and
+/// `fs.realpathSync` crashes with `EISDIR: illegal operation on a directory,
+/// lstat 'C:'`. Dropping those hidden vars from the child environment makes
+/// Windows/Node fall back to the absolute drive root (`C:\`) instead.
+fn sanitized_child_env(minimal: bool) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = Vec::new();
+    for (key, value) in std::env::vars() {
+        // Command::env rejects keys containing '='; the hidden drive vars are
+        // intentionally omitted so they are not inherited by the child.
+        if key.starts_with('=') || key.contains('=') || key.contains('\0') || key.is_empty() {
+            continue;
+        }
+        let upper = key.to_ascii_uppercase();
+        // Host Node tooling (NODE_OPTIONS preloads, loaders, NODE_PATH, ...)
+        // must never be injected into the bundled server runtime.
+        if upper.starts_with("NODE_") {
+            continue;
+        }
+        #[cfg(windows)]
+        {
+            if minimal && !matches!(
+                upper.as_str(),
+                "SYSTEMROOT" | "WINDIR" | "TEMP" | "TMP" | "PATH" | "APPDATA" | "LOCALAPPDATA"
+                    | "COMSPEC" | "PATHEXT" | "USERPROFILE" | "COMPUTERNAME" | "USERNAME"
+                    | "SYSTEMDRIVE" | "NUMBER_OF_PROCESSORS" | "PROCESSOR_ARCHITECTURE"
+            ) {
+                continue;
+            }
+        }
+        env.push((key, value));
+    }
+    env
+}
+
+/// Convert a Windows drive-relative path (`C:foo`, `C:`) into a proper
+/// drive-rooted absolute path (`C:\foo`, `C:\`) so Node never sees a bare `C:`.
+#[cfg(windows)]
+fn absolute_windows_path(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy().to_string();
+    let bytes = raw.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        if bytes.len() == 2 || !matches!(bytes.get(2), Some(b'\\' | b'/')) {
+            return format!("{}:\\{}", &raw[..2], raw[2..].trim_start_matches('\\').trim_start_matches('/'));
+        }
+    }
+    raw
+}
+
+#[cfg(not(windows))]
+fn absolute_windows_path(path: &std::path::Path) -> String {
+    path.to_string_lossy().to_string()
+}
+
+/// Spawn one detached attempt of the shared server and wait until it answers
+/// or exits early. Returns Ok(port URL) or Err(details).
+fn launch_server_attempt(
+    node: &std::path::Path,
+    entry: &std::path::Path,
+    sidecar: &std::path::Path,
+    data_dir: &str,
+    port: u16,
+    log_path: &std::path::Path,
+    minimal_env: bool,
+) -> Result<String, String> {
+    use std::io::Write;
+    use std::net::TcpStream;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let entry_arg = absolute_windows_path(entry);
+    let data_dir_arg = absolute_windows_path(std::path::Path::new(data_dir));
+
+    let mut child = {
+        let mut log_file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_path)
+            .map_err(|e| format!("Could not open server log ({}): {}", log_path.display(), e))?;
+        let _ = writeln!(
+            log_file,
+            "--- launch (minimal_env={}) node={} entry={} cwd={} data_dir={} port={} ---",
+            minimal_env,
+            node.display(),
+            entry_arg,
+            sidecar.display(),
+            data_dir_arg,
+            port
+        );
+        let _ = log_file.flush();
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let log_err = log_file.try_clone().map_err(|e| e.to_string())?;
+            let mut command = std::process::Command::new(node);
+            command
+                .arg(&entry_arg)
+                .arg("--host")
+                .arg("0.0.0.0")
+                .arg("--port")
+                .arg(port.to_string())
+                .arg("--data-dir")
+                .arg(&data_dir_arg)
+                .current_dir(sidecar)
+                .env_clear()
+                .envs(sanitized_child_env(minimal_env))
+                .stdin(Stdio::null())
+                .stdout(Stdio::from(log_file))
+                .stderr(Stdio::from(log_err));
+            // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+            command.creation_flags(0x00000008 | 0x00000200 | 0x08000000);
+            command.spawn().map_err(|e| {
+                format!("Could not start the shared server ({}): {}", node.display(), e)
+            })?
+        }
+        #[cfg(not(windows))]
+        {
+            drop(log_file);
+            let mut command = std::process::Command::new("sh");
+            command
+                .arg("-c")
+                .arg(format!(
+                    "nohup {} {} --host 0.0.0.0 --port {} --data-dir {} >>{} 2>&1 &",
+                    shell_quote(node.to_string_lossy().as_ref()),
+                    shell_quote(&entry_arg),
+                    port,
+                    shell_quote(&data_dir_arg),
+                    shell_quote(log_path.to_string_lossy().as_ref())
+                ))
+                .current_dir(sidecar)
+                .env_clear()
+                .envs(sanitized_child_env(minimal_env))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            command.spawn().map_err(|e| {
+                format!("Could not start the shared server ({}): {}", node.display(), e)
+            })?
+        }
+    };
+
+    // Wait for the API to answer before reporting success. On Unix the child
+    // is a trampoline shell that exits immediately, so only its exit status
+    // is meaningful (non-zero = launch failed).
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return Ok(format!("http://127.0.0.1:{}", port));
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            #[cfg(windows)]
+            {
+                return Err(format!(
+                    "The shared server exited early ({}). Details ({}): {}",
+                    status,
+                    log_path.display(),
+                    tail_log(log_path)
+                ));
+            }
+            #[cfg(unix)]
+            {
+                if !status.success() {
+                    return Err(format!(
+                        "The shared server exited early ({}). Details ({}): {}",
+                        status,
+                        log_path.display(),
+                        tail_log(log_path)
+                    ));
+                }
+            }
+        }
+        if Instant::now() >= deadline {
+            #[cfg(windows)]
+            {
+                let _ = child.kill();
+            }
+            return Err(format!(
+                "The shared server did not start within 20 seconds. Details ({}): {}",
+                log_path.display(),
+                tail_log(log_path)
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
 /// Start the shared server as a detached background process so this PC can act
 /// as the single source of truth for other devices on the LAN.
 /// Returns the base URL clients should use (http://127.0.0.1:<port>).
@@ -194,8 +382,6 @@ fn start_server_sidecar(
     data_dir: Option<String>,
 ) -> Result<String, String> {
     use std::net::TcpStream;
-    use std::process::Stdio;
-    use std::time::{Duration, Instant};
 
     let port = port.unwrap_or(4321);
     let sidecar = sidecar_dir(&app);
@@ -235,112 +421,24 @@ fn start_server_sidecar(
     std::fs::create_dir_all(&data_dir)
         .map_err(|e| format!("Could not create the server data folder ({}): {}", data_dir, e))?;
     let log_path = PathBuf::from(&data_dir).join("server.log");
-    let log_file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log_path)
-        .map_err(|e| format!("Could not open server log ({}): {}", log_path.display(), e))?;
-    let startup_error = |status: std::process::ExitStatus| {
-        format!(
-            "The shared server exited early ({}). Details ({}): {}",
-            status,
-            log_path.display(),
-            tail_log(&log_path)
-        )
-    };
 
-    // Spawn the server detached from this window so it keeps running after
-    // the window closes. Windows: a detached, window-less process group.
-    // Unix: a `nohup ... &` trampoline in a new session.
-    #[cfg(windows)]
-    let mut child = {
-        use std::os::windows::process::CommandExt;
-        let log_err = log_file.try_clone().map_err(|e| e.to_string())?;
-        let mut command = std::process::Command::new(&node);
-        command
-            .arg(&entry)
-            .arg("--host")
-            .arg("0.0.0.0")
-            .arg("--port")
-            .arg(port.to_string())
-            .arg("--data-dir")
-            .arg(&data_dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(log_file))
-            .stderr(Stdio::from(log_err));
-        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
-        command.creation_flags(0x00000008 | 0x00000200 | 0x08000000);
-        command
-            .spawn()
-            .map_err(|e| format!("Could not start the shared server ({}): {}", node.display(), e))?
-    };
-    #[cfg(not(windows))]
-    drop(log_file);
-
-    #[cfg(unix)]
-    let mut child = {
-        let mut command = std::process::Command::new("sh");
-        command
-            .arg("-c")
-            .arg(format!(
-                "nohup {} {} --host 0.0.0.0 --port {} --data-dir {} >>{} 2>&1 &",
-                shell_quote(node.to_string_lossy().as_ref()),
-                shell_quote(entry.to_string_lossy().as_ref()),
-                port,
-                shell_quote(&data_dir),
-                shell_quote(log_path.to_string_lossy().as_ref())
-            ))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        command
-            .spawn()
-            .map_err(|e| format!("Could not start the shared server ({}): {}", node.display(), e))?
-    };
-
-    // Wait for the API to answer before reporting success. On Unix the child
-    // is a trampoline shell that exits immediately, so only its exit status
-    // is meaningful (non-zero = launch failed).
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return Ok(format!("http://127.0.0.1:{}", port));
-        }
-        if let Ok(Some(status)) = child.try_wait() {
-            #[cfg(windows)]
-            {
-                return Err(startup_error(status));
-            }
-            #[cfg(unix)]
-            {
-                if !status.success() {
-                    return Err(startup_error(status));
-                }
-            }
-        }
-        if Instant::now() >= deadline {
-            #[cfg(windows)]
-            {
-                let _ = child.kill();
-            }
-            return Err(format!(
-                "The shared server did not start within 20 seconds. Details ({}): {}",
-                log_path.display(),
-                tail_log(&log_path)
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(150));
+    let first = launch_server_attempt(&node, &entry, &sidecar, &data_dir, port, &log_path, false);
+    if first.is_ok() {
+        return first;
     }
+    // Retry once with a minimal environment in case a host process injected
+    // incompatible variables (e.g. NODE_OPTIONS from a system-wide tool).
+    launch_server_attempt(&node, &entry, &sidecar, &data_dir, port, &log_path, true)
 }
 
-/// Last few lines of the server log, for startup error messages.
+/// Last lines of the server log, for startup error messages.
 fn tail_log(path: &std::path::Path) -> String {
     let Ok(bytes) = std::fs::read(path) else {
         return "(no log output)".to_string();
     };
     let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().collect();
-    let tail = lines.iter().rev().take(6).rev().copied().collect::<Vec<_>>().join(" | ");
+    let tail = lines.iter().rev().take(20).rev().copied().collect::<Vec<_>>().join(" | ");
     if tail.trim().is_empty() { "(empty log)".to_string() } else { tail }
 }
 

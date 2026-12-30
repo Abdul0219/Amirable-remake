@@ -590,3 +590,34 @@ test('bulk clears City Ledger debts by payment or Admin write-off', async ({ pag
   await expect(page.getByRole('heading', { name: /Shift Collections Report/i })).toBeVisible();
   await expect(page.getByText('₦60,000.00').first()).toBeVisible();
 });
+
+test('guest profile CHECK OUT supports partial payment with remainder in guest ledger', async ({ page }) => {
+  await completeSetup(page);
+
+  await page.getByText('Rm 101', { exact: true }).click();
+  await page.getByPlaceholder('First name').fill('Aisha');
+  await page.getByPlaceholder('Last name').fill('Danladi');
+  await page.getByRole('button', { name: /COMPLETE CHECK-IN/ }).click();
+
+  // Guest page has exactly one CHECK OUT button.
+  await page.getByText('Rm 101', { exact: true }).click();
+  const guestDialog = page.getByRole('dialog');
+  await expect(guestDialog.getByRole('button', { name: /^CHECK OUT$/ })).toHaveCount(1);
+  await guestDialog.getByRole('button', { name: /^CHECK OUT$/ }).click();
+
+  const choiceDialog = page.getByRole('dialog');
+  await expect(choiceDialog.getByRole('button', { name: /^Pay now/ })).toBeVisible();
+  await expect(choiceDialog.getByRole('button', { name: /Add to guest ledger/ })).toBeVisible();
+  await choiceDialog.getByRole('button', { name: /^Pay now/ }).click();
+
+  // Guest page has no amount field, so prompt for the collection amount.
+  const promptDialog = page.getByRole('dialog');
+  await promptDialog.getByRole('spinbutton').fill('40000');
+  await promptDialog.getByRole('button', { name: /Collect & Check Out/ }).click();
+
+  await expect.poll(async () => page.evaluate(() => {
+    const folios = JSON.parse(localStorage.getItem('AmirableHM_folios') || '[]');
+    return { status: folios[0]?.status, balance: folios[0]?.balance };
+  })).toEqual({ status: 'CHECKED_OUT', balance: 60000 });
+  await expect(page.getByRole('heading', { name: 'Whitney Board' })).toBeVisible();
+});

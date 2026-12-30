@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Search, Calculator, CheckCircle2, User, CreditCard, FileText, ArrowRightLeft, Edit3, DollarSign } from 'lucide-react';
+import { X, Search, Calculator, CheckCircle2, User, CreditCard, FileText, ArrowRightLeft, Edit3, DollarSign, LogOut } from 'lucide-react';
 import { Room } from '../types';
 import { SettleBillModal } from './SettleBillModal';
 import { formatCurrency, getDesignations, getSexOptions, getNationalities, getBillToOptions, rebillFolio, todayStr } from '../lib/storage';
@@ -20,6 +20,7 @@ interface GuestProfileModalProps {
   onOpenRoomTransfer: (roomId: number) => void;
   onEditGuestProfile: (guestId: number) => void;
   onSettleWithoutCheckout?: (payload: any) => void;
+  onCheckout?: (payload: { roomId: number; folioId: number }) => void;
 }
 
 export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
@@ -32,7 +33,8 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
   onOpenAccountStatus,
   onOpenRoomTransfer,
   onEditGuestProfile,
-  onSettleWithoutCheckout
+  onSettleWithoutCheckout,
+  onCheckout
 }) => {
   const settings = useDataStore(s => s.settings);
   const showToast = useUIStore(s => s.showToast);
@@ -353,6 +355,15 @@ export const GuestProfileModal: React.FC<GuestProfileModalProps> = ({
 
               {/* Action Buttons for Active Folio */}
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2 border-t border-gray-200">
+                {onCheckout && (
+                  <button
+                    onClick={() => onCheckout({ roomId: room.id, folioId: folio.id })}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-[color:var(--red)] hover:bg-[color:var(--red-dark)] text-white text-xs font-bold rounded shadow-sm transition-transform hover:-translate-y-0.5"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    CHECK OUT
+                  </button>
+                )}
                 <button
                   onClick={() => setShowSettleModal(true)}
                   className="flex items-center gap-1.5 px-4 py-2 bg-[color:var(--green)] hover:bg-[color:var(--green-dark)] text-white text-xs font-bold rounded shadow-sm transition-transform hover:-translate-y-0.5"
