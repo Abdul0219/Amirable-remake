@@ -545,11 +545,10 @@ mod tests {
 
     #[test]
     fn strips_extended_length_prefix_and_normalizes_drive_relative_paths() {
-        assert_eq!(
-            absolute_windows_path(Path::new(r"\\?\C:/Users/USER/AppData/Local/Amirable Hotel Management\server-src\index.cjs")),
-            r"C:/Users/USER/AppData/Local/Amirable Hotel Management/server-src/index.cjs"
-        );
-        assert_eq!(absolute_windows_path(Path::new("C:foo")), r"C:/foo");
-        assert_eq!(absolute_windows_path(Path::new("C:")), r"C:/");
+        let extended = String::from("\\\\?\\C:\\Users\\USER\\AppData\\Local\\Amirable Hotel Management\\server-src\\index.cjs");
+        let expected = String::from("C:\\Users\\USER\\AppData\\Local\\Amirable Hotel Management\\server-src\\index.cjs");
+        assert_eq!(absolute_windows_path(Path::new(&extended)), expected);
+        assert_eq!(absolute_windows_path(Path::new("C:foo")), "C:\\foo");
+        assert_eq!(absolute_windows_path(Path::new("C:")), "C:\\");
     }
 }
