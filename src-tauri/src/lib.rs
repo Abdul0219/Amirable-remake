@@ -243,7 +243,7 @@ fn absolute_windows_path(path: &std::path::Path) -> String {
     let bytes = raw.as_bytes();
     if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
         if bytes.len() == 2 || !matches!(bytes.get(2), Some(b'\\' | b'/')) {
-            return format!("{}:\\{}", &raw[..2], raw[2..].trim_start_matches('\\').trim_start_matches('/'));
+            return format!("{}\\{}", &raw[..2], raw[2..].trim_start_matches('\\').trim_start_matches('/'));
         }
     }
     raw
