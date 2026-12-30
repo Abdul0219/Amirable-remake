@@ -47,7 +47,7 @@ export const DialogHost: React.FC = () => {
   return (
     <div
       ref={overlayRef}
-      className="mobile-sheet overlay-scroll desktop-scrollbar fixed inset-0 z-[3000] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] p-4"
+      className="mobile-sheet overlay-scroll desktop-scrollbar fixed inset-0 z-[3000] flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
       role="presentation"
       onMouseDown={event => {
         if (event.target === event.currentTarget) close(request.kind === 'confirm' ? false : null);
@@ -109,7 +109,7 @@ export const DialogHost: React.FC = () => {
                       ? 'bg-(--red) hover:bg-(--red-dark)'
                       : option.tone === 'primary'
                         ? 'bg-(--brand) hover:bg-(--brand-dark)'
-                        : 'bg-slate-700 hover:bg-slate-800'
+                        : 'bg-[#334155] hover:bg-[#1e293b]'
                   }`}
                 >
                   <span>{option.label}</span>
